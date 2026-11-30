@@ -128,7 +128,14 @@ export function LoginView({ authError = '' }) {
     >
       <div className="absolute inset-0 bg-slate-50/75" aria-hidden="true" />
       <div className="relative z-10 w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-5">
-        <h1 className="text-lg font-medium text-zinc-900">Masuk ke GasHub</h1>
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/icons/icon-192.png"
+            alt="Logo GasHub"
+            className="h-8 w-8 shrink-0 object-contain"
+          />
+          <h1 className="text-lg font-medium text-zinc-900">Masuk ke GasHub</h1>
+        </div>
         <p className="mt-1 text-base text-zinc-700">
           Tekan tombol di bawah untuk masuk menggunakan akun Google yang sudah terdaftar.
         </p>

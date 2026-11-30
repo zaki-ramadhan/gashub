@@ -12,7 +12,7 @@ export function DashboardHeader() {
     setSigningOut(true)
     try {
       await signOutUser()
-      toast.info('Berhasil keluar')
+      toast.success('Berhasil keluar')
     } catch (err) {
       toast.error(err.message || 'Gagal keluar dari akun.')
       setSigningOut(false)
@@ -34,9 +34,16 @@ export function DashboardHeader() {
       </div>
 
       <div className="relative z-10 mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <h1 className="text-lg font-medium text-zinc-900">GasHub</h1>
-          <p className="text-base text-zinc-700">Catatan Stok, Pelanggan, dan Uang Usaha Gas</p>
+        <div className="flex items-center gap-3">
+          <img
+            src="/icons/icon-192.png"
+            alt="Logo GasHub"
+            className="h-9 w-9 shrink-0 object-contain"
+          />
+          <div>
+            <h1 className="text-lg font-medium text-zinc-900">GasHub</h1>
+            <p className="text-base text-zinc-700">Catatan Stok, Pelanggan, dan Uang Usaha Gas</p>
+          </div>
         </div>
         <Button variant="danger" onClick={handleSignOut} loading={signingOut}>
           <span>Keluar</span>
