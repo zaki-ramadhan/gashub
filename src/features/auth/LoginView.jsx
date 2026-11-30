@@ -1,37 +1,92 @@
-import { useState } from 'react'
-import { Button } from '@components/ui/Button'
+import { useEffect, useRef, useState } from 'react'
 import { isSupabaseConfigured } from '@lib/supabase'
 import { Turnstile } from '@marsidev/react-turnstile'
-import { signInWithGoogle } from '@services/authService'
+import { signInWithGoogleIdToken } from '@services/authService'
 
 const TURNSTILE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+
+async function generateNoncePair() {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  const rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  const encoded = new TextEncoder().encode(rawNonce)
+  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded)
+  const hashedNonce = Array.from(new Uint8Array(hashBuffer), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+  return { rawNonce, hashedNonce }
+}
 
 export function LoginView({ authError = '' }) {
   const [captchaToken, setCaptchaToken] = useState('')
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const buttonContainerRef = useRef(null)
 
   const displayError = formError || authError
+  const isTurnstileReady = !TURNSTILE_KEY || Boolean(captchaToken)
+  const canRenderGoogle = isSupabaseConfigured && Boolean(GOOGLE_CLIENT_ID) && isTurnstileReady
 
-  const handleGoogleLogin = async () => {
-    setFormError('')
-    if (TURNSTILE_KEY && !captchaToken) {
-      setFormError('Tunggu sebentar sampai verifikasi keamanan selesai, lalu coba lagi.')
-      return
+  useEffect(() => {
+    if (!canRenderGoogle) return undefined
+    let active = true
+    let retryTimer = null
+
+    const initGoogleButton = async () => {
+      if (!window.google?.accounts?.id || !buttonContainerRef.current) {
+        retryTimer = setTimeout(initGoogleButton, 200)
+        return
+      }
+
+      const { rawNonce, hashedNonce } = await generateNoncePair()
+      if (!active || !buttonContainerRef.current) return
+
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        nonce: hashedNonce,
+        callback: async (response) => {
+          if (!response?.credential) {
+            setFormError('Login Google belum berhasil. Silakan coba lagi.')
+            return
+          }
+          setFormError('')
+          setSubmitting(true)
+          try {
+            await signInWithGoogleIdToken({ token: response.credential, nonce: rawNonce })
+          } catch (err) {
+            setFormError(err.message || 'Gagal masuk dengan Google. Silakan coba lagi.')
+            setSubmitting(false)
+          }
+        },
+      })
+
+      buttonContainerRef.current.innerHTML = ''
+      window.google.accounts.id.renderButton(buttonContainerRef.current, {
+        theme: 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'rectangular',
+        locale: 'id',
+        width: buttonContainerRef.current.offsetWidth || 340,
+      })
     }
 
-    setSubmitting(true)
-    try {
-      await signInWithGoogle()
-    } catch (err) {
-      setFormError(err.message || 'Gagal masuk dengan Google. Silakan coba lagi.')
-      setSubmitting(false)
+    initGoogleButton()
+
+    return () => {
+      active = false
+      if (retryTimer) clearTimeout(retryTimer)
     }
-  }
+  }, [canRenderGoogle])
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-8">
-      <div className="w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-5">
+    <main
+      className="relative min-h-screen flex items-center justify-center bg-slate-50 bg-cover bg-center px-4 py-8"
+      style={{ backgroundImage: "url('/images/login-bg.webp')" }}
+    >
+      <div className="absolute inset-0 bg-slate-50/75" aria-hidden="true" />
+      <div className="relative z-10 w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-5">
         <h1 className="text-lg font-medium text-zinc-900">Masuk ke GasHub</h1>
         <p className="mt-1 text-base text-zinc-700">
           Tekan tombol di bawah untuk masuk menggunakan akun Google yang sudah terdaftar.
@@ -39,7 +94,13 @@ export function LoginView({ authError = '' }) {
 
         {!isSupabaseConfigured && (
           <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-base text-amber-900">
-            Pengaturan koneksi database (.env) belum diisi. Lengkapi file .env terlebih dahulu.
+            Aplikasi belum terhubung ke sistem penyimpanan. Hubungi pengelola untuk memeriksa pengaturannya.
+          </p>
+        )}
+
+        {!GOOGLE_CLIENT_ID && (
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-base text-amber-900">
+            Layanan masuk Google belum aktif. Hubungi pengelola untuk memeriksa pengaturannya.
           </p>
         )}
 
@@ -51,17 +112,26 @@ export function LoginView({ authError = '' }) {
 
         <div className="mt-4 flex flex-col gap-3">
           {TURNSTILE_KEY && (
-            <Turnstile siteKey={TURNSTILE_KEY} onSuccess={setCaptchaToken} />
+            <Turnstile
+              siteKey={TURNSTILE_KEY}
+              onSuccess={setCaptchaToken}
+              className="w-full"
+              options={{ theme: 'light', size: 'flexible' }}
+            />
           )}
 
-          <Button
-            onClick={handleGoogleLogin}
-            loading={submitting}
-            disabled={!isSupabaseConfigured || (Boolean(TURNSTILE_KEY) && !captchaToken)}
-            className="w-full"
-          >
-            Masuk dengan Google
-          </Button>
+          {!isTurnstileReady && (
+            <p className="text-base text-zinc-700">Menunggu verifikasi keamanan selesai...</p>
+          )}
+
+          {submitting && (
+            <p className="text-base text-zinc-700">Sedang memproses akun Google...</p>
+          )}
+
+          <div
+            ref={buttonContainerRef}
+            className={`w-full min-h-[44px] ${!canRenderGoogle || submitting ? 'hidden' : 'block'}`}
+          />
         </div>
       </div>
     </main>
