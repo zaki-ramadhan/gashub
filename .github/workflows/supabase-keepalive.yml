@@ -20,7 +20,7 @@ jobs:
             exit 0
           fi
           curl --fail --silent --show-error \
-            "${SUPABASE_URL}/rest/v1/inventori_gas?select=id&limit=1" \
+            "${SUPABASE_URL}/rest/v1/gas_inventory?select=id&limit=1" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" > /dev/null
           echo "Ping Supabase berhasil."
