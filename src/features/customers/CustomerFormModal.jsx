@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react'
+import { Button } from '@components/ui/Button'
+import { Input } from '@components/ui/Input'
+import { Modal } from '@components/ui/Modal'
+import { QUERY_KEYS } from '@constants/gashub'
+import { queryClient } from '@lib/queryClient'
+import { createCustomer } from '@services/customerService'
+import { sanitizePhone } from '@utils/sanitize'
+import { validateOptionalPhone, validateRequiredText } from '@utils/validators'
+
+export function CustomerFormModal({ isOpen, onClose }) {
+  const [nama, setNama] = useState('')
+  const [noHp, setNoHp] = useState('')
+  const [catatan, setCatatan] = useState('')
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (isOpen) {
+      setNama('')
+      setNoHp('')
+      setCatatan('')
+      setErrors({})
+      setFormError('')
+    }
+  }, [isOpen])
+
+  const validate = () => {
+    const next = {}
+    const namaErr = validateRequiredText(nama, 'Nama pelanggan', 2, 80)
+    if (namaErr) next.nama = namaErr
+    const hpErr = validateOptionalPhone(noHp)
+    if (hpErr) next.noHp = hpErr
+    setErrors(next)
+    return Object.keys(next).length === 0
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setFormError('')
+    if (!validate()) return
+
+    setSubmitting(true)
+    try {
+      await createCustomer({ nama, noHp, catatan })
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN })
+      onClose()
+    } catch (err) {
+      setFormError(err.message || 'Gagal menambah pelanggan.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Tambah Pelanggan">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
+        {formError && (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-base text-red-700">
+            {formError}
+          </p>
+        )}
+
+        <Input
+          id="cust-nama"
+          label="Nama Pelanggan"
+          value={nama}
+          onChange={setNama}
+          placeholder="Contoh: Warung Bu Ani"
+          error={errors.nama}
+          maxLength={80}
+          required
+        />
+
+        <Input
+          id="cust-hp"
+          label="Nomor HP (Opsional)"
+          value={noHp}
+          onChange={(val) => setNoHp(sanitizePhone(val))}
+          placeholder="Contoh: 08123456789"
+          error={errors.noHp}
+          maxLength={15}
+        />
+
+        <Input
+          id="cust-catatan"
+          label="Catatan / Alamat (Opsional)"
+          value={catatan}
+          onChange={setCatatan}
+          placeholder="Contoh: Depan pos ronda"
+          maxLength={200}
+        />
+
+        <div className="mt-1 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Batal
+          </Button>
+          <Button type="submit" loading={submitting}>
+            Simpan Pelanggan
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+

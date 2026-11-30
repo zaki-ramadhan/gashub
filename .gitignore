@@ -1,0 +1,53 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies & Build Artifacts
+node_modules
+dist
+dist-ssr
+build
+out
+coverage
+.turbo
+.vercel
+.wrangler
+
+# Environment & Secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+credentials.json
+*.pem
+*.key
+*.p12
+
+# Local & Temp Files
+*.local
+tmp/
+temp/
+*.bak
+*.swp
+*.swo
+*~
+
+# Raw Design References (keep folder, ignore heavy/private assets)
+reference/*
+!reference/README.md
+
+# OS & Editor Files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
