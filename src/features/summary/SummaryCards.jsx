@@ -14,9 +14,9 @@ function StatCard({ label, value, tone = 'default', series = null }) {
         : 'text-zinc-900'
 
   return (
-    <div className="min-h-[104px] flex flex-col justify-between rounded-lg border border-zinc-200 bg-white p-4">
+    <div className="min-h-[124px] flex flex-col justify-between rounded-lg border border-zinc-200 bg-white p-4">
       <p className="text-base text-zinc-700">{label}</p>
-      <div className="mt-2 flex items-end justify-between gap-2">
+      <div className="mt-3 flex items-end justify-between gap-2">
         <p className={`text-lg font-medium ${valueColor}`}>{value}</p>
         {series && <Sparkline data={series} tone={tone} />}
       </div>

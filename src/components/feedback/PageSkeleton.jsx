@@ -48,7 +48,7 @@ export function DashboardContentSkeleton() {
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="min-h-[104px] flex flex-col justify-between rounded-lg border border-zinc-200 bg-white p-4"
+              className="min-h-[124px] flex flex-col justify-between rounded-lg border border-zinc-200 bg-white p-4"
             >
               <div className="h-4 w-32 rounded bg-zinc-200" />
               <div className="h-6 w-36 rounded bg-zinc-200" />
