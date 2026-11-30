@@ -73,7 +73,9 @@ export function usePayDebtForm({
       toast.success('Pembayaran dicatat')
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal mencatat pembayaran hutang.')
+      const msg = err.message || 'Gagal mencatat pembayaran hutang.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }

@@ -62,7 +62,9 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
       toast.success('Stok disesuaikan')
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal menyimpan penyesuaian stok.')
+      const msg = err.message || 'Gagal menyimpan penyesuaian stok.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }

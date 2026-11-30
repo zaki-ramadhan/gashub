@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useToast } from '@components/feedback/ToastContext'
 import { isSupabaseConfigured } from '@lib/supabase'
 import { Turnstile } from '@marsidev/react-turnstile'
 import { signInWithGoogleIdToken } from '@services/authService'
@@ -19,6 +20,7 @@ async function generateNoncePair() {
 }
 
 export function LoginView({ authError = '' }) {
+  const toast = useToast()
   const [turnstileVerified, setTurnstileVerified] = useState(!TURNSTILE_KEY)
   const [verifyingTurnstile, setVerifyingTurnstile] = useState(false)
   const [formError, setFormError] = useState('')
@@ -46,15 +48,19 @@ export function LoginView({ authError = '' }) {
 
       const payload = await res.json().catch(() => ({}))
       if (!res.ok || !payload?.success) {
+        const msg = payload?.message || 'Verifikasi keamanan gagal. Muat ulang halaman.'
         setTurnstileVerified(false)
-        setFormError(payload?.message || 'Verifikasi keamanan gagal. Muat ulang halaman.')
+        setFormError(msg)
+        toast.error(msg)
         return
       }
 
       setTurnstileVerified(true)
     } catch {
+      const msg = 'Gagal memeriksa verifikasi keamanan. Periksa koneksi internet Anda.'
       setTurnstileVerified(false)
-      setFormError('Gagal memeriksa verifikasi keamanan. Periksa koneksi internet Anda.')
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setVerifyingTurnstile(false)
     }
@@ -86,8 +92,11 @@ export function LoginView({ authError = '' }) {
           setSubmitting(true)
           try {
             await signInWithGoogleIdToken({ token: response.credential, nonce: rawNonce })
+            toast.success('Berhasil masuk')
           } catch (err) {
-            setFormError(err.message || 'Gagal masuk dengan Google. Silakan coba lagi.')
+            const msg = err.message || 'Gagal masuk dengan Google. Silakan coba lagi.'
+            setFormError(msg)
+            toast.error(msg)
             setSubmitting(false)
           }
         },

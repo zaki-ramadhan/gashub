@@ -61,7 +61,9 @@ export function CustomerFormModal({ isOpen, onClose, customer = null }) {
       ])
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal menyimpan data pelanggan.')
+      const msg = err.message || 'Gagal menyimpan data pelanggan.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }

@@ -53,7 +53,9 @@ export function ExpenseModal({ isOpen, onClose }) {
       toast.success('Pengeluaran dicatat')
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal mencatat pengeluaran.')
+      const msg = err.message || 'Gagal mencatat pengeluaran.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }

@@ -1,8 +1,24 @@
+import { useState } from 'react'
+import { useToast } from '@components/feedback/ToastContext'
 import { Button } from '@components/ui/Button'
 import { signOutUser } from '@services/authService'
 import { Logout2Icon } from '@solar-icons/react/linear/logout-2'
 
 export function DashboardHeader() {
+  const toast = useToast()
+  const [signingOut, setSigningOut] = useState(false)
+
+  const handleSignOut = async () => {
+    setSigningOut(true)
+    try {
+      await signOutUser()
+      toast.info('Berhasil keluar')
+    } catch (err) {
+      toast.error(err.message || 'Gagal keluar dari akun.')
+      setSigningOut(false)
+    }
+  }
+
   return (
     <header className="relative overflow-hidden border-b border-zinc-200 bg-white">
       <div
@@ -22,7 +38,7 @@ export function DashboardHeader() {
           <h1 className="text-lg font-medium text-zinc-900">GasHub</h1>
           <p className="text-base text-zinc-700">Catatan Stok, Pelanggan, dan Uang Usaha Gas</p>
         </div>
-        <Button variant="danger" onClick={() => signOutUser()}>
+        <Button variant="danger" onClick={handleSignOut} loading={signingOut}>
           <span>Keluar</span>
           <Logout2Icon size={18} className="rotate-180" />
         </Button>
@@ -30,4 +46,3 @@ export function DashboardHeader() {
     </header>
   )
 }
-

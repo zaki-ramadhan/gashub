@@ -74,7 +74,9 @@ export function useGasInForm({ isOpen, onClose, inventory }) {
       toast.success('Gas masuk disimpan')
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal mencatat gas masuk.')
+      const msg = err.message || 'Gagal mencatat gas masuk.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }

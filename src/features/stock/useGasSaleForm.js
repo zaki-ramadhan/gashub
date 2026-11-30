@@ -107,7 +107,9 @@ export function useGasSaleForm({ isOpen, onClose, inventory }) {
       toast.success('Penjualan disimpan')
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal mencatat penjualan gas.')
+      const msg = err.message || 'Gagal mencatat penjualan gas.'
+      setFormError(msg)
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }
