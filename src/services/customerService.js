@@ -30,6 +30,32 @@ export async function createCustomer({ nama, noHp, catatan }) {
   return data
 }
 
+export async function updateCustomer({ id, nama, noHp, catatan }) {
+  const { data, error } = await supabase
+    .from('customers')
+    .update({
+      name: sanitizeTextFinal(nama),
+      phone: sanitizePhone(noHp),
+      notes: sanitizeTextFinal(catatan),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select('id, name, phone, notes, total_debt')
+    .single()
+
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memperbarui data pelanggan.'))
+  return data
+}
+
+export async function softDeleteCustomer(customerId) {
+  const { data, error } = await supabase.rpc('rpc_delete_customer', {
+    p_customer_id: customerId,
+  })
+
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal menghapus pelanggan.'))
+  return data
+}
+
 export async function fetchCustomerDetail(customerId) {
   const [ordersRes, paymentsRes] = await Promise.all([
     supabase

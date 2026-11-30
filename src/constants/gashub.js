@@ -18,6 +18,7 @@ export const PAYMENT_STATUS_LABELS = {
   PAID: 'Lunas',
   PARTIAL: 'Cicil',
   UNPAID: 'Belum Bayar',
+  VOID: 'Dibatalkan',
 }
 
 export const STOCK_TYPE_LABELS = {

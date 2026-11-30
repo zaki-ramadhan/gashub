@@ -5,12 +5,13 @@ import { Input } from '@components/ui/Input'
 import { Modal } from '@components/ui/Modal'
 import { QUERY_KEYS } from '@constants/gashub'
 import { queryClient } from '@lib/queryClient'
-import { createCustomer } from '@services/customerService'
+import { createCustomer, updateCustomer } from '@services/customerService'
 import { sanitizePhone } from '@utils/sanitize'
 import { validateOptionalPhone, validateOptionalText, validateRequiredText } from '@utils/validators'
 
-export function CustomerFormModal({ isOpen, onClose }) {
+export function CustomerFormModal({ isOpen, onClose, customer = null }) {
   const toast = useToast()
+  const isEdit = Boolean(customer)
   const [nama, setNama] = useState('')
   const [noHp, setNoHp] = useState('')
   const [catatan, setCatatan] = useState('')
@@ -20,13 +21,13 @@ export function CustomerFormModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (isOpen) {
-      setNama('')
-      setNoHp('')
-      setCatatan('')
+      setNama(customer?.name || '')
+      setNoHp(customer?.phone || '')
+      setCatatan(customer?.notes || '')
       setErrors({})
       setFormError('')
     }
-  }, [isOpen])
+  }, [isOpen, customer])
 
   const validate = () => {
     const next = {}
@@ -47,12 +48,20 @@ export function CustomerFormModal({ isOpen, onClose }) {
 
     setSubmitting(true)
     try {
-      await createCustomer({ nama, noHp, catatan })
-      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN })
-      toast.success('Pelanggan ditambahkan')
+      if (isEdit) {
+        await updateCustomer({ id: customer.id, nama, noHp, catatan })
+        toast.success('Pelanggan diperbarui')
+      } else {
+        await createCustomer({ nama, noHp, catatan })
+        toast.success('Pelanggan ditambahkan')
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PESANAN }),
+      ])
       onClose()
     } catch (err) {
-      setFormError(err.message || 'Gagal menambah pelanggan.')
+      setFormError(err.message || 'Gagal menyimpan data pelanggan.')
     } finally {
       setSubmitting(false)
     }
@@ -62,14 +71,14 @@ export function CustomerFormModal({ isOpen, onClose }) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Tambah Pelanggan"
+      title={isEdit ? 'Ubah Pelanggan' : 'Tambah Pelanggan'}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={submitting}>
             Batal
           </Button>
           <Button type="submit" form="customer-form" loading={submitting}>
-            Simpan Pelanggan
+            {isEdit ? 'Simpan Perubahan' : 'Simpan Pelanggan'}
           </Button>
         </>
       }
@@ -112,4 +121,3 @@ export function CustomerFormModal({ isOpen, onClose }) {
     </Modal>
   )
 }
-

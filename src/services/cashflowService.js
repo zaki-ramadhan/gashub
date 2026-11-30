@@ -34,3 +34,13 @@ export async function recordOperationalExpense({ nominal, keterangan, tanggal })
   if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal mencatat pengeluaran.'))
   return data
 }
+
+export async function deleteOperationalExpense(entryId) {
+  const { error } = await supabase
+    .from('cashflow_entries')
+    .delete()
+    .eq('id', entryId)
+    .eq('category', 'OPERATIONAL')
+
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal menghapus pengeluaran.'))
+}

@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { SectionSkeleton } from '@components/feedback/PageSkeleton'
 import { StateMessage } from '@components/feedback/StateMessage'
+import { useToast } from '@components/feedback/ToastContext'
 import { Button } from '@components/ui/Button'
-import { PAYMENT_STATUS_LABELS, STOCK_TYPE_LABELS } from '@constants/gashub'
+import { ConfirmModal } from '@components/ui/ConfirmModal'
+import { PAYMENT_STATUS_LABELS, QUERY_KEYS, STOCK_TYPE_LABELS } from '@constants/gashub'
+import { queryClient } from '@lib/queryClient'
+import { voidOrder } from '@services/stockService'
 import { formatRibuan, formatRupiah, formatTanggalHumanis } from '@utils/formatters'
 
 export function StockTabView({
@@ -13,6 +18,31 @@ export function StockTabView({
   onRetry,
   onOpenAdjust,
 }) {
+  const toast = useToast()
+  const [voidTarget, setVoidTarget] = useState(null)
+  const [voiding, setVoiding] = useState(false)
+
+  const handleConfirmVoid = async () => {
+    if (!voidTarget) return
+    setVoiding(true)
+    try {
+      await voidOrder({ orderId: voidTarget.id })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INVENTORI }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PESANAN }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.STOK_RIWAYAT }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ARUS_KAS }),
+      ])
+      toast.success('Penjualan dibatalkan')
+      setVoidTarget(null)
+    } catch (err) {
+      toast.error(err.message || 'Gagal membatalkan penjualan.')
+    } finally {
+      setVoiding(false)
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -56,22 +86,27 @@ export function StockTabView({
                   <th className="py-2 pr-3 font-medium">Jumlah</th>
                   <th className="py-2 pr-3 font-medium">Total</th>
                   <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 font-medium">Sisa Hutang</th>
+                  <th className="py-2 pr-3 font-medium">Sisa Hutang</th>
+                  <th className="py-2 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {orders.map((order) => {
                   const buyerName = order.customers?.name || order.walk_in_name || 'Pembeli Umum'
+                  const isVoid = order.payment_status === 'VOID'
                   const statusText = PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status
-                  const statusTone =
-                    order.payment_status === 'PAID' ? 'text-emerald-700' : 'text-red-700'
+                  const statusTone = isVoid
+                    ? 'text-zinc-600'
+                    : order.payment_status === 'PAID'
+                      ? 'text-emerald-700'
+                      : 'text-red-700'
 
                   return (
-                    <tr key={order.id} className="text-zinc-900">
+                    <tr key={order.id} className={isVoid ? 'text-zinc-600' : 'text-zinc-900'}>
                       <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">
                         {formatTanggalHumanis(order.transaction_date)}
                       </td>
-                      <td className="py-2.5 pr-3 max-w-[180px] truncate">{buyerName}</td>
+                      <td className="py-2.5 pr-3 max-w-[160px] truncate">{buyerName}</td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         {formatRibuan(order.quantity)} Tabung
                       </td>
@@ -81,8 +116,15 @@ export function StockTabView({
                       <td className={`py-2.5 pr-3 whitespace-nowrap font-medium ${statusTone}`}>
                         {statusText}
                       </td>
-                      <td className="py-2.5 whitespace-nowrap">
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
                         {order.remaining_debt > 0 ? formatRupiah(order.remaining_debt) : '-'}
+                      </td>
+                      <td className="py-2.5 text-right whitespace-nowrap">
+                        {!isVoid && (
+                          <Button variant="ghost" size="sm" onClick={() => setVoidTarget(order)}>
+                            Batalkan
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -143,7 +185,16 @@ export function StockTabView({
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(voidTarget)}
+        onClose={() => setVoidTarget(null)}
+        onConfirm={handleConfirmVoid}
+        title="Batalkan Penjualan"
+        message={`Batalkan penjualan ${formatRibuan(voidTarget?.quantity || 0)} tabung ke ${voidTarget?.customers?.name || voidTarget?.walk_in_name || 'pelanggan'}? Stok tabung akan dikembalikan otomatis.`}
+        confirmLabel="Ya, Batalkan"
+        loading={voiding}
+      />
     </div>
   )
 }
-

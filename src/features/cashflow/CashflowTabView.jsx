@@ -1,6 +1,12 @@
+import { useState } from 'react'
 import { SectionSkeleton } from '@components/feedback/PageSkeleton'
 import { StateMessage } from '@components/feedback/StateMessage'
+import { useToast } from '@components/feedback/ToastContext'
 import { Button } from '@components/ui/Button'
+import { ConfirmModal } from '@components/ui/ConfirmModal'
+import { QUERY_KEYS } from '@constants/gashub'
+import { queryClient } from '@lib/queryClient'
+import { deleteOperationalExpense } from '@services/cashflowService'
 import { formatRupiah, formatTanggalHumanis } from '@utils/formatters'
 
 export function CashflowTabView({
@@ -11,6 +17,25 @@ export function CashflowTabView({
   onRetry,
   onOpenExpense,
 }) {
+  const toast = useToast()
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await deleteOperationalExpense(deleteTarget.id)
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ARUS_KAS })
+      toast.success('Pengeluaran dihapus')
+      setDeleteTarget(null)
+    } catch (err) {
+      toast.error(err.message || 'Gagal menghapus pengeluaran.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   if (isLoading) {
     return <SectionSkeleton rows={4} minHeightClass="min-h-[320px]" />
   }
@@ -49,12 +74,14 @@ export function CashflowTabView({
                 <th className="py-2 pr-3 font-medium">Waktu</th>
                 <th className="py-2 pr-3 font-medium">Jenis</th>
                 <th className="py-2 pr-3 font-medium">Nominal</th>
-                <th className="py-2 font-medium">Keterangan</th>
+                <th className="py-2 pr-3 font-medium">Keterangan</th>
+                <th className="py-2 font-medium text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {cashflow.map((row) => {
                 const isIn = row.direction === 'CASH_IN'
+                const canDelete = row.category === 'OPERATIONAL'
                 return (
                   <tr key={row.id} className="text-zinc-900">
                     <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">
@@ -66,8 +93,15 @@ export function CashflowTabView({
                     <td className={`py-2.5 pr-3 whitespace-nowrap font-medium ${isIn ? 'text-emerald-700' : 'text-red-700'}`}>
                       {isIn ? `+${formatRupiah(row.amount)}` : `-${formatRupiah(row.amount)}`}
                     </td>
-                    <td className="py-2.5 max-w-[260px] truncate text-zinc-700">
+                    <td className="py-2.5 pr-3 max-w-[240px] truncate text-zinc-700">
                       {row.notes || '-'}
+                    </td>
+                    <td className="py-2.5 text-right whitespace-nowrap">
+                      {canDelete && (
+                        <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(row)}>
+                          Hapus
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 )
@@ -76,7 +110,16 @@ export function CashflowTabView({
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Hapus Pengeluaran"
+        message={`Hapus catatan pengeluaran "${deleteTarget?.notes || ''}" sebesar ${formatRupiah(deleteTarget?.amount || 0)}?`}
+        confirmLabel="Ya, Hapus"
+        loading={deleting}
+      />
     </div>
   )
 }
-

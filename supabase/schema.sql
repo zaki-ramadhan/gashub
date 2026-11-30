@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   amount_paid BIGINT NOT NULL DEFAULT 0 CHECK (amount_paid >= 0 AND amount_paid <= total_amount),
   remaining_debt BIGINT NOT NULL DEFAULT 0 CHECK (remaining_debt >= 0),
   profit BIGINT NOT NULL DEFAULT 0,
-  payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'PARTIAL', 'UNPAID')),
+  payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'PARTIAL', 'UNPAID', 'VOID')),
   notes TEXT DEFAULT '' CHECK (char_length(notes) <= 200),
   transaction_date TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by UUID NOT NULL DEFAULT auth.uid(),
@@ -210,6 +210,9 @@ CREATE POLICY "Read cashflow entries" ON public.cashflow_entries FOR SELECT TO a
 CREATE POLICY "Insert operational cash out" ON public.cashflow_entries
   FOR INSERT TO authenticated
   WITH CHECK (public.is_allowed_user() AND direction = 'CASH_OUT' AND category = 'OPERATIONAL');
+CREATE POLICY "Delete operational cash out" ON public.cashflow_entries
+  FOR DELETE TO authenticated
+  USING (public.is_allowed_user() AND direction = 'CASH_OUT' AND category = 'OPERATIONAL');
 
 -- ============================================================================
 -- OWASP A03 & A04: ATOMIC RPCs WITH ROW-LEVEL LOCKING (FOR UPDATE)
@@ -512,6 +515,118 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.rpc_void_order(
+  p_order_id UUID,
+  p_reason TEXT DEFAULT 'Dibatalkan'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order RECORD;
+  v_old_stock INT;
+  v_new_stock INT;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
+    RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public.orders
+  WHERE id = p_order_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Data pesanan tidak ditemukan.';
+  END IF;
+  IF v_order.payment_status = 'VOID' THEN
+    RAISE EXCEPTION 'Penjualan ini sudah dibatalkan sebelumnya.';
+  END IF;
+
+  SELECT filled_stock INTO v_old_stock
+  FROM public.gas_inventory
+  WHERE id = 1
+  FOR UPDATE;
+
+  v_new_stock := v_old_stock + v_order.quantity;
+
+  UPDATE public.gas_inventory
+  SET filled_stock = v_new_stock, updated_at = now()
+  WHERE id = 1;
+
+  INSERT INTO public.stock_transactions (type, quantity, stock_after, unit_price, notes, reference_id)
+  VALUES (
+    'ADJUST_ADD',
+    v_order.quantity,
+    v_new_stock,
+    v_order.unit_price,
+    format('Batal penjualan: %s', COALESCE(NULLIF(btrim(p_reason), ''), 'Salah input')),
+    p_order_id
+  );
+
+  IF v_order.remaining_debt > 0 AND v_order.customer_id IS NOT NULL THEN
+    UPDATE public.customers
+    SET total_debt = GREATEST(0, total_debt - v_order.remaining_debt),
+        updated_at = now()
+    WHERE id = v_order.customer_id;
+  END IF;
+
+  IF v_order.amount_paid > 0 THEN
+    INSERT INTO public.cashflow_entries (direction, category, amount, notes, reference_id)
+    VALUES (
+      'CASH_OUT',
+      'ADJUSTMENT',
+      v_order.amount_paid,
+      format('Batal penjualan %s tabung gas', v_order.quantity),
+      p_order_id
+    );
+  END IF;
+
+  UPDATE public.orders
+  SET payment_status = 'VOID',
+      remaining_debt = 0,
+      profit = 0
+  WHERE id = p_order_id;
+
+  RETURN jsonb_build_object('latest_stock', v_new_stock);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_delete_customer(p_customer_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_debt BIGINT;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
+    RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
+  END IF;
+
+  SELECT total_debt INTO v_debt
+  FROM public.customers
+  WHERE id = p_customer_id AND is_active = true
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Data pelanggan tidak ditemukan.';
+  END IF;
+  IF v_debt > 0 THEN
+    RAISE EXCEPTION 'Pelanggan masih memiliki hutang aktif dan tidak bisa dihapus.';
+  END IF;
+
+  UPDATE public.customers
+  SET is_active = false, updated_at = now()
+  WHERE id = p_customer_id;
+
+  RETURN jsonb_build_object('deleted', true);
+END;
+$$;
+
 ALTER PUBLICATION supabase_realtime ADD TABLE
   public.gas_inventory,
   public.customers,
@@ -525,9 +640,12 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT ON public.allowed_emails TO authenticated;
 GRANT SELECT ON public.user_profiles, public.gas_inventory, public.orders, public.debt_payments TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.customers TO authenticated;
-GRANT SELECT, INSERT ON public.stock_transactions, public.cashflow_entries TO authenticated;
+GRANT SELECT, INSERT ON public.stock_transactions TO authenticated;
+GRANT SELECT, INSERT, DELETE ON public.cashflow_entries TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_allowed_user() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_record_gas_in(INT, BIGINT, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_record_gas_sale(INT, BIGINT, BIGINT, UUID, TEXT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_pay_customer_debt(UUID, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_adjust_gas_stock(TEXT, INT, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_void_order(UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_customer(UUID) TO authenticated;

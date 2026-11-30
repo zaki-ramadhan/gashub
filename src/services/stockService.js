@@ -93,3 +93,13 @@ export async function adjustGasStock({ jenis, jumlah, keterangan, tanggal }) {
   if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal menyesuaikan stok gas.'))
   return data
 }
+
+export async function voidOrder({ orderId, reason = 'Salah input' }) {
+  const { data, error } = await supabase.rpc('rpc_void_order', {
+    p_order_id: orderId,
+    p_reason: sanitizeTextFinal(reason) || 'Salah input',
+  })
+
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal membatalkan penjualan.'))
+  return data
+}

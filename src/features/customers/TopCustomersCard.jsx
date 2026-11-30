@@ -7,7 +7,7 @@ export function TopCustomersCard({ orders = [] }) {
     const grouped = new Map()
 
     orders.forEach((order) => {
-      if (!order.customer_id) return
+      if (!order.customer_id || order.payment_status === 'VOID') return
       const current = grouped.get(order.customer_id) || {
         id: order.customer_id,
         name: order.customers?.name || 'Pelanggan',
