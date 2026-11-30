@@ -4,12 +4,12 @@ import { queryClient } from '@lib/queryClient'
 import { isSupabaseConfigured, supabase } from '@lib/supabase'
 
 const REALTIME_TABLES = [
-  { table: 'inventori_gas', keys: [QUERY_KEYS.INVENTORI] },
-  { table: 'transaksi_stok', keys: [QUERY_KEYS.STOK_RIWAYAT] },
-  { table: 'pesanan', keys: [QUERY_KEYS.PESANAN, QUERY_KEYS.PELANGGAN] },
-  { table: 'pelanggan', keys: [QUERY_KEYS.PELANGGAN] },
-  { table: 'pembayaran_hutang', keys: [QUERY_KEYS.PELANGGAN, QUERY_KEYS.PESANAN] },
-  { table: 'arus_kas', keys: [QUERY_KEYS.ARUS_KAS] },
+  { table: 'gas_inventory', keys: [QUERY_KEYS.INVENTORI] },
+  { table: 'stock_transactions', keys: [QUERY_KEYS.STOK_RIWAYAT] },
+  { table: 'orders', keys: [QUERY_KEYS.PESANAN, QUERY_KEYS.PELANGGAN] },
+  { table: 'customers', keys: [QUERY_KEYS.PELANGGAN] },
+  { table: 'debt_payments', keys: [QUERY_KEYS.PELANGGAN, QUERY_KEYS.PESANAN] },
+  { table: 'cashflow_entries', keys: [QUERY_KEYS.ARUS_KAS] },
 ]
 
 export function useRealtimeSync(enabled = true) {

@@ -1,8 +1,9 @@
 import { isSupabaseConfigured, supabase } from '@lib/supabase'
+import { toFriendlyErrorMessage } from '@utils/errorMessages'
 
 function ensureSupabase() {
   if (!isSupabaseConfigured || !supabase) {
-    throw new Error('Koneksi database belum diatur di file env.')
+    throw new Error('Aplikasi belum terhubung ke sistem penyimpanan.')
   }
   return supabase
 }
@@ -17,33 +18,32 @@ export async function getActiveSession() {
 export async function checkAllowedAccount(email) {
   const client = ensureSupabase()
   const cleanEmail = String(email ?? '').trim().toLowerCase()
-  if (!cleanEmail) return false
+  if (!cleanEmail) return { allowed: false, error: null }
 
   const { data, error } = await client
-    .from('email_diizinkan')
+    .from('allowed_emails')
     .select('email')
     .eq('email', cleanEmail)
     .maybeSingle()
 
-  if (error) return false
-  return Boolean(data?.email)
+  if (error) {
+    return { allowed: false, error: error.message }
+  }
+  return { allowed: Boolean(data?.email), error: null }
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogleIdToken({ token, nonce }) {
   const client = ensureSupabase()
-  const { error } = await client.auth.signInWithOAuth({
+  const { data, error } = await client.auth.signInWithIdToken({
     provider: 'google',
-    options: {
-      redirectTo: window.location.origin,
-      queryParams: {
-        prompt: 'select_account',
-      },
-    },
+    token,
+    nonce,
   })
 
   if (error) {
-    throw new Error(error.message || 'Gagal menghubungkan ke akun Google.')
+    throw new Error(toFriendlyErrorMessage(error, 'Gagal masuk dengan akun Google. Silakan coba lagi.'))
   }
+  return data
 }
 
 export async function signOutUser() {

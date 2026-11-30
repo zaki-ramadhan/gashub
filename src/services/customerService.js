@@ -1,13 +1,15 @@
 import { supabase } from '@lib/supabase'
+import { toFriendlyErrorMessage } from '@utils/errorMessages'
+import { toTransactionIso } from '@utils/formatters'
 import { sanitizePhone, sanitizeTextFinal } from '@utils/sanitize'
 
 export async function fetchCustomers() {
   const { data, error } = await supabase
-    .from('pelanggan')
-    .select('id, nama, no_hp, catatan, total_hutang, aktif, created_at')
-    .eq('aktif', true)
-    .order('total_hutang', { ascending: false })
-    .order('nama', { ascending: true })
+    .from('customers')
+    .select('id, name, phone, notes, total_debt, is_active, created_at')
+    .eq('is_active', true)
+    .order('total_debt', { ascending: false })
+    .order('name', { ascending: true })
 
   if (error) throw new Error('Gagal memuat daftar pelanggan.')
   return data ?? []
@@ -15,34 +17,34 @@ export async function fetchCustomers() {
 
 export async function createCustomer({ nama, noHp, catatan }) {
   const { data, error } = await supabase
-    .from('pelanggan')
+    .from('customers')
     .insert({
-      nama: sanitizeTextFinal(nama),
-      no_hp: sanitizePhone(noHp),
-      catatan: sanitizeTextFinal(catatan),
+      name: sanitizeTextFinal(nama),
+      phone: sanitizePhone(noHp),
+      notes: sanitizeTextFinal(catatan),
     })
-    .select('id, nama, no_hp, catatan, total_hutang')
+    .select('id, name, phone, notes, total_debt')
     .single()
 
-  if (error) throw new Error(error.message || 'Gagal menambahkan pelanggan.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal menambahkan pelanggan.'))
   return data
 }
 
-export async function fetchCustomerDetail(pelangganId) {
+export async function fetchCustomerDetail(customerId) {
   const [ordersRes, paymentsRes] = await Promise.all([
     supabase
-      .from('pesanan')
+      .from('orders')
       .select(
-        'id, jumlah_tabung, total_tagihan, total_dibayar, sisa_hutang, status_bayar, catatan, tanggal_transaksi',
+        'id, quantity, total_amount, amount_paid, remaining_debt, payment_status, notes, transaction_date',
       )
-      .eq('pelanggan_id', pelangganId)
-      .order('tanggal_transaksi', { ascending: false })
+      .eq('customer_id', customerId)
+      .order('transaction_date', { ascending: false })
       .limit(50),
     supabase
-      .from('pembayaran_hutang')
-      .select('id, pesanan_id, nominal_bayar, sisa_hutang_setelah, catatan, tanggal_bayar')
-      .eq('pelanggan_id', pelangganId)
-      .order('tanggal_bayar', { ascending: false })
+      .from('debt_payments')
+      .select('id, order_id, amount_paid, remaining_debt_after, notes, payment_date')
+      .eq('customer_id', customerId)
+      .order('payment_date', { ascending: false })
       .limit(50),
   ])
 
@@ -55,14 +57,14 @@ export async function fetchCustomerDetail(pelangganId) {
   }
 }
 
-export async function payCustomerDebt({ pesananId, nominalBayar, catatan }) {
-  const { data, error } = await supabase.rpc('rpc_bayar_hutang', {
-    p_pesanan_id: pesananId,
-    p_nominal_bayar: nominalBayar,
-    p_catatan: sanitizeTextFinal(catatan),
+export async function payCustomerDebt({ pesananId, nominalBayar, catatan, tanggal }) {
+  const { data, error } = await supabase.rpc('rpc_pay_customer_debt', {
+    p_order_id: pesananId,
+    p_amount_paid: nominalBayar,
+    p_notes: sanitizeTextFinal(catatan),
+    p_payment_date: toTransactionIso(tanggal),
   })
 
-  if (error) throw new Error(error.message || 'Gagal mencatat pembayaran hutang.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal mencatat pembayaran hutang.'))
   return data
 }
-

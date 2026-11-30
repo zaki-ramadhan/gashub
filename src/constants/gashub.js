@@ -15,16 +15,16 @@ export const PERIOD_OPTIONS = [
 ]
 
 export const PAYMENT_STATUS_LABELS = {
-  LUNAS: 'Lunas',
-  CICIL: 'Cicil',
-  BELUM_BAYAR: 'Belum Bayar',
+  PAID: 'Lunas',
+  PARTIAL: 'Cicil',
+  UNPAID: 'Belum Bayar',
 }
 
 export const STOCK_TYPE_LABELS = {
-  MASUK: 'Gas Masuk',
-  KELUAR: 'Gas Keluar',
-  KOREKSI_TAMBAH: 'Tambah Koreksi',
-  KOREKSI_KURANG: 'Kurang Koreksi',
+  IN: 'Gas Masuk',
+  OUT: 'Gas Keluar',
+  ADJUST_ADD: 'Tambah Koreksi',
+  ADJUST_SUB: 'Kurang Koreksi',
 }
 
 export const CACHE_TIMING = {

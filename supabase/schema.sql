@@ -1,18 +1,28 @@
 -- ============================================================================
 -- GASHUB DATABASE SCHEMA & OWASP SECURITY ENFORCEMENT (PostgreSQL / Supabase)
--- Seluruh nilai uang menggunakan BIGINT (Rupiah bulat murni, tanpa float/desimal)
+-- All monetary values use BIGINT (whole Rupiah, zero floating-point drift)
 -- ============================================================================
 
--- 0. DAFTAR EMAIL GOOGLE YANG DIIZINKAN (WHITELIST AKSES)
--- Masukkan email Google Ayah/Ibu Anda di sini setelah menjalankan schema
-CREATE TABLE IF NOT EXISTS public.email_diizinkan (
+-- Clean up legacy Indonesian table/function names if previously executed
+DROP FUNCTION IF EXISTS public.rpc_catat_gas_masuk CASCADE;
+DROP FUNCTION IF EXISTS public.rpc_catat_penjualan_gas CASCADE;
+DROP FUNCTION IF EXISTS public.rpc_bayar_hutang CASCADE;
+DROP FUNCTION IF EXISTS public.rpc_koreksi_stok CASCADE;
+DROP TABLE IF EXISTS public.arus_kas CASCADE;
+DROP TABLE IF EXISTS public.pembayaran_hutang CASCADE;
+DROP TABLE IF EXISTS public.pesanan CASCADE;
+DROP TABLE IF EXISTS public.transaksi_stok CASCADE;
+DROP TABLE IF EXISTS public.pelanggan CASCADE;
+DROP TABLE IF EXISTS public.inventori_gas CASCADE;
+DROP TABLE IF EXISTS public.profil_pengguna CASCADE;
+DROP TABLE IF EXISTS public.email_diizinkan CASCADE;
+
+-- 0. ALLOWED GOOGLE EMAILS (ACCESS WHITELIST)
+CREATE TABLE IF NOT EXISTS public.allowed_emails (
   email TEXT PRIMARY KEY CHECK (email = lower(btrim(email))),
-  nama TEXT NOT NULL DEFAULT '' CHECK (char_length(nama) <= 60),
+  name TEXT NOT NULL DEFAULT '' CHECK (char_length(name) <= 60),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
--- Contoh:
--- INSERT INTO public.email_diizinkan (email, nama) VALUES ('email.ortu@gmail.com', 'Ibu');
 
 CREATE OR REPLACE FUNCTION public.is_allowed_user()
 RETURNS BOOLEAN
@@ -23,105 +33,105 @@ SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1
-    FROM public.email_diizinkan
+    FROM public.allowed_emails
     WHERE lower(email) = lower(COALESCE(auth.jwt() ->> 'email', ''))
   );
 $$;
 
--- 1. PROFIL & ROLE PENGGUNA
-CREATE TABLE IF NOT EXISTS public.profil_pengguna (
+-- 1. USER PROFILES & ROLES
+CREATE TABLE IF NOT EXISTS public.user_profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  nama TEXT NOT NULL CHECK (char_length(btrim(nama)) BETWEEN 2 AND 60),
-  peran TEXT NOT NULL DEFAULT 'kasir' CHECK (peran IN ('pemilik', 'kasir')),
+  name TEXT NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 60),
+  role TEXT NOT NULL DEFAULT 'cashier' CHECK (role IN ('owner', 'cashier')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 2. STATUS INVENTORI TUNGGAL (1 Jenis Tabung Gas - SSOT untuk Row Locking)
-CREATE TABLE IF NOT EXISTS public.inventori_gas (
+-- 2. SINGLE GAS INVENTORY STATE (SSOT for Row-Level Locking)
+CREATE TABLE IF NOT EXISTS public.gas_inventory (
   id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  stok_isi INT NOT NULL DEFAULT 0 CHECK (stok_isi >= 0),
-  harga_beli_acuan BIGINT NOT NULL DEFAULT 16000 CHECK (harga_beli_acuan >= 0),
-  harga_jual_acuan BIGINT NOT NULL DEFAULT 20000 CHECK (harga_jual_acuan >= 0),
+  filled_stock INT NOT NULL DEFAULT 0 CHECK (filled_stock >= 0),
+  reference_buy_price BIGINT NOT NULL DEFAULT 16000 CHECK (reference_buy_price >= 0),
+  reference_sell_price BIGINT NOT NULL DEFAULT 20000 CHECK (reference_sell_price >= 0),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-INSERT INTO public.inventori_gas (id, stok_isi, harga_beli_acuan, harga_jual_acuan)
+INSERT INTO public.gas_inventory (id, filled_stock, reference_buy_price, reference_sell_price)
 VALUES (1, 0, 16000, 20000)
 ON CONFLICT (id) DO NOTHING;
 
--- 3. DATA PELANGGAN
-CREATE TABLE IF NOT EXISTS public.pelanggan (
+-- 3. CUSTOMERS
+CREATE TABLE IF NOT EXISTS public.customers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  nama TEXT NOT NULL CHECK (char_length(btrim(nama)) BETWEEN 2 AND 80),
-  no_hp TEXT DEFAULT '' CHECK (char_length(no_hp) <= 20),
-  catatan TEXT DEFAULT '' CHECK (char_length(catatan) <= 200),
-  total_hutang BIGINT NOT NULL DEFAULT 0 CHECK (total_hutang >= 0),
-  aktif BOOLEAN NOT NULL DEFAULT true,
+  name TEXT NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 80),
+  phone TEXT DEFAULT '' CHECK (char_length(phone) <= 20),
+  notes TEXT DEFAULT '' CHECK (char_length(notes) <= 200),
+  total_debt BIGINT NOT NULL DEFAULT 0 CHECK (total_debt >= 0),
+  is_active BOOLEAN NOT NULL DEFAULT true,
   created_by UUID NOT NULL DEFAULT auth.uid(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 4. TRANSAKSI STOK (WAJIB APPEND-ONLY — OWASP A01 & A08)
-CREATE TABLE IF NOT EXISTS public.transaksi_stok (
+-- 4. STOCK TRANSACTIONS (STRICTLY APPEND-ONLY — OWASP A01 & A08)
+CREATE TABLE IF NOT EXISTS public.stock_transactions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  jenis TEXT NOT NULL CHECK (jenis IN ('MASUK', 'KELUAR', 'KOREKSI_TAMBAH', 'KOREKSI_KURANG')),
-  jumlah INT NOT NULL CHECK (jumlah > 0),
-  stok_setelah INT NOT NULL CHECK (stok_setelah >= 0),
-  harga_satuan BIGINT NOT NULL DEFAULT 0 CHECK (harga_satuan >= 0),
-  keterangan TEXT NOT NULL DEFAULT '' CHECK (char_length(keterangan) <= 200),
-  referensi_id UUID,
+  type TEXT NOT NULL CHECK (type IN ('IN', 'OUT', 'ADJUST_ADD', 'ADJUST_SUB')),
+  quantity INT NOT NULL CHECK (quantity > 0),
+  stock_after INT NOT NULL CHECK (stock_after >= 0),
+  unit_price BIGINT NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+  notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 200),
+  reference_id UUID,
   created_by UUID NOT NULL DEFAULT auth.uid(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 5. PESANAN / PENJUALAN GAS (TUNAI MAUPUN HUTANG/CICILAN)
-CREATE TABLE IF NOT EXISTS public.pesanan (
+-- 5. ORDERS / GAS SALES (PAID, PARTIAL, OR UNPAID)
+CREATE TABLE IF NOT EXISTS public.orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  pelanggan_id UUID REFERENCES public.pelanggan(id) ON DELETE RESTRICT,
-  nama_pembeli_umum TEXT DEFAULT '' CHECK (char_length(nama_pembeli_umum) <= 80),
-  jumlah_tabung INT NOT NULL CHECK (jumlah_tabung > 0),
-  harga_modal_satuan BIGINT NOT NULL CHECK (harga_modal_satuan >= 0),
-  harga_jual_satuan BIGINT NOT NULL CHECK (harga_jual_satuan >= 0),
-  total_tagihan BIGINT NOT NULL CHECK (total_tagihan >= 0),
-  total_dibayar BIGINT NOT NULL DEFAULT 0 CHECK (total_dibayar >= 0 AND total_dibayar <= total_tagihan),
-  sisa_hutang BIGINT NOT NULL DEFAULT 0 CHECK (sisa_hutang >= 0),
-  keuntungan BIGINT NOT NULL DEFAULT 0,
-  status_bayar TEXT NOT NULL CHECK (status_bayar IN ('LUNAS', 'CICIL', 'BELUM_BAYAR')),
-  catatan TEXT DEFAULT '' CHECK (char_length(catatan) <= 200),
-  tanggal_transaksi TIMESTAMPTZ NOT NULL DEFAULT now(),
+  customer_id UUID REFERENCES public.customers(id) ON DELETE RESTRICT,
+  walk_in_name TEXT DEFAULT '' CHECK (char_length(walk_in_name) <= 80),
+  quantity INT NOT NULL CHECK (quantity > 0),
+  unit_cost BIGINT NOT NULL CHECK (unit_cost >= 0),
+  unit_price BIGINT NOT NULL CHECK (unit_price >= 0),
+  total_amount BIGINT NOT NULL CHECK (total_amount >= 0),
+  amount_paid BIGINT NOT NULL DEFAULT 0 CHECK (amount_paid >= 0 AND amount_paid <= total_amount),
+  remaining_debt BIGINT NOT NULL DEFAULT 0 CHECK (remaining_debt >= 0),
+  profit BIGINT NOT NULL DEFAULT 0,
+  payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'PARTIAL', 'UNPAID')),
+  notes TEXT DEFAULT '' CHECK (char_length(notes) <= 200),
+  transaction_date TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by UUID NOT NULL DEFAULT auth.uid(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 6. RIWAYAT PEMBAYARAN / CICILAN HUTANG
-CREATE TABLE IF NOT EXISTS public.pembayaran_hutang (
+-- 6. DEBT PAYMENTS / INSTALLMENTS
+CREATE TABLE IF NOT EXISTS public.debt_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  pesanan_id UUID NOT NULL REFERENCES public.pesanan(id) ON DELETE RESTRICT,
-  pelanggan_id UUID NOT NULL REFERENCES public.pelanggan(id) ON DELETE RESTRICT,
-  nominal_bayar BIGINT NOT NULL CHECK (nominal_bayar > 0),
-  sisa_hutang_setelah BIGINT NOT NULL CHECK (sisa_hutang_setelah >= 0),
-  catatan TEXT DEFAULT '' CHECK (char_length(catatan) <= 200),
-  tanggal_bayar TIMESTAMPTZ NOT NULL DEFAULT now(),
+  order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES public.customers(id) ON DELETE RESTRICT,
+  amount_paid BIGINT NOT NULL CHECK (amount_paid > 0),
+  remaining_debt_after BIGINT NOT NULL CHECK (remaining_debt_after >= 0),
+  notes TEXT DEFAULT '' CHECK (char_length(notes) <= 200),
+  payment_date TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by UUID NOT NULL DEFAULT auth.uid(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 7. ARUS KAS (UANG MASUK & UANG KELUAR UNTUK SELISIH KAS AKURAT)
-CREATE TABLE IF NOT EXISTS public.arus_kas (
+-- 7. CASHFLOW ENTRIES (CASH IN & CASH OUT FOR NET CASH DIFFERENCE)
+CREATE TABLE IF NOT EXISTS public.cashflow_entries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  arah TEXT NOT NULL CHECK (arah IN ('UANG_MASUK', 'UANG_KELUAR')),
-  kategori TEXT NOT NULL CHECK (kategori IN ('JUAL_TUNAI', 'BAYAR_CICILAN', 'BELI_STOK', 'OPERASIONAL', 'PENYESUAIAN')),
-  nominal BIGINT NOT NULL CHECK (nominal > 0),
-  keterangan TEXT NOT NULL DEFAULT '' CHECK (char_length(keterangan) <= 200),
-  referensi_id UUID,
-  tanggal TIMESTAMPTZ NOT NULL DEFAULT now(),
+  direction TEXT NOT NULL CHECK (direction IN ('CASH_IN', 'CASH_OUT')),
+  category TEXT NOT NULL CHECK (category IN ('CASH_SALE', 'DEBT_PAYMENT', 'STOCK_PURCHASE', 'OPERATIONAL', 'ADJUSTMENT')),
+  amount BIGINT NOT NULL CHECK (amount > 0),
+  notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 200),
+  reference_id UUID,
+  entry_date TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by UUID NOT NULL DEFAULT auth.uid(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- ============================================================================
--- OWASP A01 & A08: PAKSA created_by DARI auth.uid() & KUNCI APPEND-ONLY
+-- OWASP A01 & A08: ENFORCE created_by FROM auth.uid() & APPEND-ONLY LEDGER
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.enforce_created_by_auth_uid()
@@ -139,23 +149,22 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER trg_pelanggan_created_by BEFORE INSERT ON public.pelanggan
+CREATE TRIGGER trg_customers_created_by BEFORE INSERT ON public.customers
   FOR EACH ROW EXECUTE FUNCTION public.enforce_created_by_auth_uid();
 
-CREATE TRIGGER trg_transaksi_stok_created_by BEFORE INSERT ON public.transaksi_stok
+CREATE TRIGGER trg_stock_tx_created_by BEFORE INSERT ON public.stock_transactions
   FOR EACH ROW EXECUTE FUNCTION public.enforce_created_by_auth_uid();
 
-CREATE TRIGGER trg_pesanan_created_by BEFORE INSERT ON public.pesanan
+CREATE TRIGGER trg_orders_created_by BEFORE INSERT ON public.orders
   FOR EACH ROW EXECUTE FUNCTION public.enforce_created_by_auth_uid();
 
-CREATE TRIGGER trg_pembayaran_created_by BEFORE INSERT ON public.pembayaran_hutang
+CREATE TRIGGER trg_debt_payments_created_by BEFORE INSERT ON public.debt_payments
   FOR EACH ROW EXECUTE FUNCTION public.enforce_created_by_auth_uid();
 
-CREATE TRIGGER trg_arus_kas_created_by BEFORE INSERT ON public.arus_kas
+CREATE TRIGGER trg_cashflow_created_by BEFORE INSERT ON public.cashflow_entries
   FOR EACH ROW EXECUTE FUNCTION public.enforce_created_by_auth_uid();
 
--- Blokir keras UPDATE & DELETE pada transaksi_stok (Append-Only Audit Trail)
-CREATE OR REPLACE FUNCTION public.prevent_transaksi_stok_mutation()
+CREATE OR REPLACE FUNCTION public.prevent_stock_transactions_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
@@ -164,53 +173,54 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER trg_transaksi_stok_append_only
-  BEFORE UPDATE OR DELETE ON public.transaksi_stok
-  FOR EACH ROW EXECUTE FUNCTION public.prevent_transaksi_stok_mutation();
+CREATE TRIGGER trg_stock_transactions_append_only
+  BEFORE UPDATE OR DELETE ON public.stock_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_stock_transactions_mutation();
 
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================================
 
-ALTER TABLE public.email_diizinkan ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.profil_pengguna ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.inventori_gas ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.pelanggan ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.transaksi_stok ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.pesanan ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.pembayaran_hutang ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.arus_kas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.allowed_emails ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gas_inventory ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.debt_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cashflow_entries ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Cek email sendiri di whitelist" ON public.email_diizinkan
+CREATE POLICY "Check own email in whitelist" ON public.allowed_emails
   FOR SELECT TO authenticated
   USING (lower(email) = lower(COALESCE(auth.jwt() ->> 'email', '')));
 
-CREATE POLICY "Baca data untuk pengguna terdaftar" ON public.profil_pengguna FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Baca inventori untuk pengguna terdaftar" ON public.inventori_gas FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Baca pelanggan untuk pengguna terdaftar" ON public.pelanggan FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Tambah pelanggan untuk pengguna terdaftar" ON public.pelanggan FOR INSERT TO authenticated WITH CHECK (public.is_allowed_user());
-CREATE POLICY "Ubah pelanggan untuk pengguna terdaftar" ON public.pelanggan FOR UPDATE TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Read profiles for allowed users" ON public.user_profiles FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Read inventory for allowed users" ON public.gas_inventory FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Read customers for allowed users" ON public.customers FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Insert customers for allowed users" ON public.customers FOR INSERT TO authenticated WITH CHECK (public.is_allowed_user());
+CREATE POLICY "Update customers for allowed users" ON public.customers FOR UPDATE TO authenticated USING (public.is_allowed_user());
 
--- transaksi_stok: HANYA SELECT & INSERT (Tanpa UPDATE / DELETE policy untuk kasir maupun reguler)
-CREATE POLICY "Baca riwayat stok" ON public.transaksi_stok FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Tambah riwayat stok" ON public.transaksi_stok FOR INSERT TO authenticated WITH CHECK (public.is_allowed_user());
+-- stock_transactions: SELECT & INSERT ONLY (No UPDATE / DELETE policies)
+CREATE POLICY "Read stock transactions" ON public.stock_transactions FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Insert stock transactions" ON public.stock_transactions FOR INSERT TO authenticated WITH CHECK (public.is_allowed_user());
 
-CREATE POLICY "Baca pesanan" ON public.pesanan FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Baca pembayaran hutang" ON public.pembayaran_hutang FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Baca arus kas" ON public.arus_kas FOR SELECT TO authenticated USING (public.is_allowed_user());
-CREATE POLICY "Tambah arus kas operasional" ON public.arus_kas FOR INSERT TO authenticated WITH CHECK (public.is_allowed_user() AND arah = 'UANG_KELUAR' AND kategori = 'OPERASIONAL');
+CREATE POLICY "Read orders" ON public.orders FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Read debt payments" ON public.debt_payments FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Read cashflow entries" ON public.cashflow_entries FOR SELECT TO authenticated USING (public.is_allowed_user());
+CREATE POLICY "Insert operational cash out" ON public.cashflow_entries
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_allowed_user() AND direction = 'CASH_OUT' AND category = 'OPERATIONAL');
 
 -- ============================================================================
--- OWASP A03 & A04: ATOMIC RPC DENGAN ROW-LEVEL LOCKING (FOR UPDATE)
--- Mencegah stok minus saat request bersamaan & tanpa string concatenation
+-- OWASP A03 & A04: ATOMIC RPCs WITH ROW-LEVEL LOCKING (FOR UPDATE)
 -- ============================================================================
 
--- A. RPC Catat Gas Masuk (Beli Stok Tabung Isi)
-CREATE OR REPLACE FUNCTION public.rpc_catat_gas_masuk(
-  p_jumlah INT,
-  p_harga_beli_satuan BIGINT,
-  p_harga_jual_baru BIGINT DEFAULT NULL,
-  p_keterangan TEXT DEFAULT 'Belanja stok gas'
+CREATE OR REPLACE FUNCTION public.rpc_record_gas_in(
+  p_quantity INT,
+  p_unit_buy_price BIGINT,
+  p_new_sell_price BIGINT DEFAULT NULL,
+  p_notes TEXT DEFAULT 'Gas masuk',
+  p_entry_date TIMESTAMPTZ DEFAULT now()
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -218,58 +228,58 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_stok_lama INT;
-  v_stok_baru INT;
-  v_total_belanja BIGINT;
-  v_transaksi_id UUID;
+  v_old_stock INT;
+  v_new_stock INT;
+  v_total_cost BIGINT;
+  v_tx_id UUID;
+  v_effective_date TIMESTAMPTZ := COALESCE(p_entry_date, now());
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
     RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
   END IF;
-  IF p_jumlah <= 0 THEN
+  IF p_quantity <= 0 THEN
     RAISE EXCEPTION 'Jumlah tabung harus lebih dari 0.';
   END IF;
-  IF p_harga_beli_satuan < 0 THEN
+  IF p_unit_buy_price < 0 THEN
     RAISE EXCEPTION 'Harga beli tidak boleh kurang dari 0.';
   END IF;
 
-  -- Kunci baris inventori (FOR UPDATE)
-  SELECT stok_isi INTO v_stok_lama
-  FROM public.inventori_gas
+  SELECT filled_stock INTO v_old_stock
+  FROM public.gas_inventory
   WHERE id = 1
   FOR UPDATE;
 
-  v_stok_baru := v_stok_lama + p_jumlah;
-  v_total_belanja := p_jumlah::BIGINT * p_harga_beli_satuan;
+  v_new_stock := v_old_stock + p_quantity;
+  v_total_cost := p_quantity::BIGINT * p_unit_buy_price;
 
-  UPDATE public.inventori_gas
-  SET stok_isi = v_stok_baru,
-      harga_beli_acuan = p_harga_beli_satuan,
-      harga_jual_acuan = COALESCE(p_harga_jual_baru, harga_jual_acuan),
+  UPDATE public.gas_inventory
+  SET filled_stock = v_new_stock,
+      reference_buy_price = p_unit_buy_price,
+      reference_sell_price = COALESCE(p_new_sell_price, reference_sell_price),
       updated_at = now()
   WHERE id = 1;
 
-  INSERT INTO public.transaksi_stok (jenis, jumlah, stok_setelah, harga_satuan, keterangan)
-  VALUES ('MASUK', p_jumlah, v_stok_baru, p_harga_beli_satuan, COALESCE(NULLIF(btrim(p_keterangan), ''), 'Gas masuk'))
-  RETURNING id INTO v_transaksi_id;
+  INSERT INTO public.stock_transactions (type, quantity, stock_after, unit_price, notes, created_at)
+  VALUES ('IN', p_quantity, v_new_stock, p_unit_buy_price, COALESCE(NULLIF(btrim(p_notes), ''), 'Gas masuk'), v_effective_date)
+  RETURNING id INTO v_tx_id;
 
-  IF v_total_belanja > 0 THEN
-    INSERT INTO public.arus_kas (arah, kategori, nominal, keterangan, referensi_id)
-    VALUES ('UANG_KELUAR', 'BELI_STOK', v_total_belanja, format('Beli %s tabung gas', p_jumlah), v_transaksi_id);
+  IF v_total_cost > 0 THEN
+    INSERT INTO public.cashflow_entries (direction, category, amount, notes, reference_id, entry_date)
+    VALUES ('CASH_OUT', 'STOCK_PURCHASE', v_total_cost, format('Beli %s tabung gas', p_quantity), v_tx_id, v_effective_date);
   END IF;
 
-  RETURN jsonb_build_object('stok_terbaru', v_stok_baru, 'total_keluar', v_total_belanja);
+  RETURN jsonb_build_object('latest_stock', v_new_stock, 'total_cost', v_total_cost);
 END;
 $$;
 
--- B. RPC Catat Gas Keluar / Penjualan (Lunas atau Hutang/Cicil)
-CREATE OR REPLACE FUNCTION public.rpc_catat_penjualan_gas(
-  p_jumlah INT,
-  p_harga_jual_satuan BIGINT,
-  p_nominal_dibayar BIGINT,
-  p_pelanggan_id UUID DEFAULT NULL,
-  p_nama_pembeli_umum TEXT DEFAULT '',
-  p_catatan TEXT DEFAULT ''
+CREATE OR REPLACE FUNCTION public.rpc_record_gas_sale(
+  p_quantity INT,
+  p_unit_sell_price BIGINT,
+  p_amount_paid BIGINT,
+  p_customer_id UUID DEFAULT NULL,
+  p_walk_in_name TEXT DEFAULT '',
+  p_notes TEXT DEFAULT '',
+  p_transaction_date TIMESTAMPTZ DEFAULT now()
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -277,102 +287,116 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_stok_lama INT;
-  v_harga_modal BIGINT;
-  v_stok_baru INT;
-  v_total_tagihan BIGINT;
-  v_sisa_hutang BIGINT;
-  v_keuntungan BIGINT;
+  v_old_stock INT;
+  v_unit_cost BIGINT;
+  v_new_stock INT;
+  v_total_amount BIGINT;
+  v_remaining_debt BIGINT;
+  v_profit BIGINT;
   v_status TEXT;
-  v_pesanan_id UUID;
+  v_order_id UUID;
+  v_effective_date TIMESTAMPTZ := COALESCE(p_transaction_date, now());
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
     RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
   END IF;
-  IF p_jumlah <= 0 THEN
+  IF p_quantity <= 0 THEN
     RAISE EXCEPTION 'Jumlah tabung harus lebih dari 0.';
   END IF;
-  IF p_harga_jual_satuan <= 0 THEN
+  IF p_unit_sell_price <= 0 THEN
     RAISE EXCEPTION 'Harga jual harus lebih dari 0.';
   END IF;
 
-  -- Kunci baris inventori (FOR UPDATE) agar stok tidak pernah minus
-  SELECT stok_isi, harga_beli_acuan INTO v_stok_lama, v_harga_modal
-  FROM public.inventori_gas
+  SELECT filled_stock, reference_buy_price INTO v_old_stock, v_unit_cost
+  FROM public.gas_inventory
   WHERE id = 1
   FOR UPDATE;
 
-  IF v_stok_lama < p_jumlah THEN
-    RAISE EXCEPTION 'Stok gas tidak cukup. Sisa stok saat ini: % tabung.', v_stok_lama;
+  IF v_old_stock < p_quantity THEN
+    RAISE EXCEPTION 'Stok gas tidak cukup. Sisa stok saat ini: % tabung.', v_old_stock;
   END IF;
 
-  v_total_tagihan := p_jumlah::BIGINT * p_harga_jual_satuan;
+  v_total_amount := p_quantity::BIGINT * p_unit_sell_price;
 
-  IF p_nominal_dibayar < 0 OR p_nominal_dibayar > v_total_tagihan THEN
+  IF p_amount_paid < 0 OR p_amount_paid > v_total_amount THEN
     RAISE EXCEPTION 'Nominal bayar tidak boleh melebihi total tagihan.';
   END IF;
 
-  v_sisa_hutang := v_total_tagihan - p_nominal_dibayar;
+  v_remaining_debt := v_total_amount - p_amount_paid;
 
-  IF v_sisa_hutang > 0 AND p_pelanggan_id IS NULL THEN
-    RAISE EXCEPTION 'Pilih nama pelanggan jika pembayaran belum lunas.';
+  -- Auto-resolve or create customer from name if p_customer_id is not provided
+  IF p_customer_id IS NULL THEN
+    IF char_length(btrim(COALESCE(p_walk_in_name, ''))) < 2 THEN
+      RAISE EXCEPTION 'Nama pelanggan wajib diisi minimal 2 huruf.';
+    END IF;
+
+    SELECT id INTO p_customer_id
+    FROM public.customers
+    WHERE lower(name) = lower(btrim(p_walk_in_name)) AND is_active = true
+    LIMIT 1;
+
+    IF p_customer_id IS NULL THEN
+      INSERT INTO public.customers (name)
+      VALUES (btrim(p_walk_in_name))
+      RETURNING id INTO p_customer_id;
+    END IF;
   END IF;
 
-  IF v_sisa_hutang = 0 THEN
-    v_status := 'LUNAS';
-  ELSIF p_nominal_dibayar > 0 THEN
-    v_status := 'CICIL';
+  IF v_remaining_debt = 0 THEN
+    v_status := 'PAID';
+  ELSIF p_amount_paid > 0 THEN
+    v_status := 'PARTIAL';
   ELSE
-    v_status := 'BELUM_BAYAR';
+    v_status := 'UNPAID';
   END IF;
 
-  v_stok_baru := v_stok_lama - p_jumlah;
-  v_keuntungan := (p_harga_jual_satuan - v_harga_modal) * p_jumlah::BIGINT;
+  v_new_stock := v_old_stock - p_quantity;
+  v_profit := (p_unit_sell_price - v_unit_cost) * p_quantity::BIGINT;
 
-  UPDATE public.inventori_gas
-  SET stok_isi = v_stok_baru, updated_at = now()
+  UPDATE public.gas_inventory
+  SET filled_stock = v_new_stock, updated_at = now()
   WHERE id = 1;
 
-  INSERT INTO public.pesanan (
-    pelanggan_id, nama_pembeli_umum, jumlah_tabung,
-    harga_modal_satuan, harga_jual_satuan, total_tagihan,
-    total_dibayar, sisa_hutang, keuntungan, status_bayar, catatan
+  INSERT INTO public.orders (
+    customer_id, walk_in_name, quantity,
+    unit_cost, unit_price, total_amount,
+    amount_paid, remaining_debt, profit, payment_status, notes, transaction_date
   )
   VALUES (
-    p_pelanggan_id, btrim(COALESCE(p_nama_pembeli_umum, '')), p_jumlah,
-    v_harga_modal, p_harga_jual_satuan, v_total_tagihan,
-    p_nominal_dibayar, v_sisa_hutang, v_keuntungan, v_status, btrim(COALESCE(p_catatan, ''))
+    p_customer_id, btrim(COALESCE(p_walk_in_name, '')), p_quantity,
+    v_unit_cost, p_unit_sell_price, v_total_amount,
+    p_amount_paid, v_remaining_debt, v_profit, v_status, btrim(COALESCE(p_notes, '')), v_effective_date
   )
-  RETURNING id INTO v_pesanan_id;
+  RETURNING id INTO v_order_id;
 
-  INSERT INTO public.transaksi_stok (jenis, jumlah, stok_setelah, harga_satuan, keterangan, referensi_id)
-  VALUES ('KELUAR', p_jumlah, v_stok_baru, p_harga_jual_satuan, 'Penjualan gas', v_pesanan_id);
+  INSERT INTO public.stock_transactions (type, quantity, stock_after, unit_price, notes, reference_id, created_at)
+  VALUES ('OUT', p_quantity, v_new_stock, p_unit_sell_price, 'Penjualan gas', v_order_id, v_effective_date);
 
-  IF v_sisa_hutang > 0 THEN
-    UPDATE public.pelanggan
-    SET total_hutang = total_hutang + v_sisa_hutang, updated_at = now()
-    WHERE id = p_pelanggan_id;
+  IF v_remaining_debt > 0 THEN
+    UPDATE public.customers
+    SET total_debt = total_debt + v_remaining_debt, updated_at = now()
+    WHERE id = p_customer_id;
   END IF;
 
-  IF p_nominal_dibayar > 0 THEN
-    INSERT INTO public.arus_kas (arah, kategori, nominal, keterangan, referensi_id)
-    VALUES ('UANG_MASUK', 'JUAL_TUNAI', p_nominal_dibayar, format('Penjualan %s tabung gas', p_jumlah), v_pesanan_id);
+  IF p_amount_paid > 0 THEN
+    INSERT INTO public.cashflow_entries (direction, category, amount, notes, reference_id, entry_date)
+    VALUES ('CASH_IN', 'CASH_SALE', p_amount_paid, format('Penjualan %s tabung gas', p_quantity), v_order_id, v_effective_date);
   END IF;
 
   RETURN jsonb_build_object(
-    'pesanan_id', v_pesanan_id,
-    'stok_terbaru', v_stok_baru,
-    'sisa_hutang', v_sisa_hutang,
-    'status_bayar', v_status
+    'order_id', v_order_id,
+    'latest_stock', v_new_stock,
+    'remaining_debt', v_remaining_debt,
+    'payment_status', v_status
   );
 END;
 $$;
 
--- C. RPC Catat Pembayaran Cicilan / Pelunasan Hutang
-CREATE OR REPLACE FUNCTION public.rpc_bayar_hutang(
-  p_pesanan_id UUID,
-  p_nominal_bayar BIGINT,
-  p_catatan TEXT DEFAULT ''
+CREATE OR REPLACE FUNCTION public.rpc_pay_customer_debt(
+  p_order_id UUID,
+  p_amount_paid BIGINT,
+  p_notes TEXT DEFAULT '',
+  p_payment_date TIMESTAMPTZ DEFAULT now()
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -380,67 +404,67 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_pelanggan_id UUID;
-  v_sisa_lama BIGINT;
-  v_dibayar_lama BIGINT;
-  v_sisa_baru BIGINT;
-  v_status_baru TEXT;
-  v_bayar_id UUID;
+  v_customer_id UUID;
+  v_old_debt BIGINT;
+  v_old_paid BIGINT;
+  v_new_debt BIGINT;
+  v_new_status TEXT;
+  v_payment_id UUID;
+  v_effective_date TIMESTAMPTZ := COALESCE(p_payment_date, now());
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
     RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
   END IF;
-  IF p_nominal_bayar <= 0 THEN
+  IF p_amount_paid <= 0 THEN
     RAISE EXCEPTION 'Nominal pembayaran harus lebih dari 0.';
   END IF;
 
-  -- Kunci baris pesanan (FOR UPDATE)
-  SELECT pelanggan_id, sisa_hutang, total_dibayar
-  INTO v_pelanggan_id, v_sisa_lama, v_dibayar_lama
-  FROM public.pesanan
-  WHERE id = p_pesanan_id
+  SELECT customer_id, remaining_debt, amount_paid
+  INTO v_customer_id, v_old_debt, v_old_paid
+  FROM public.orders
+  WHERE id = p_order_id
   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Data pesanan tidak ditemukan.';
   END IF;
-  IF v_sisa_lama = 0 THEN
+  IF v_old_debt = 0 THEN
     RAISE EXCEPTION 'Pesanan ini sudah lunas.';
   END IF;
-  IF p_nominal_bayar > v_sisa_lama THEN
+  IF p_amount_paid > v_old_debt THEN
     RAISE EXCEPTION 'Nominal bayar melebihi sisa hutang.';
   END IF;
 
-  v_sisa_baru := v_sisa_lama - p_nominal_bayar;
-  v_status_baru := CASE WHEN v_sisa_baru = 0 THEN 'LUNAS' ELSE 'CICIL' END;
+  v_new_debt := v_old_debt - p_amount_paid;
+  v_new_status := CASE WHEN v_new_debt = 0 THEN 'PAID' ELSE 'PARTIAL' END;
 
-  UPDATE public.pesanan
-  SET total_dibayar = v_dibayar_lama + p_nominal_bayar,
-      sisa_hutang = v_sisa_baru,
-      status_bayar = v_status_baru
-  WHERE id = p_pesanan_id;
+  UPDATE public.orders
+  SET amount_paid = v_old_paid + p_amount_paid,
+      remaining_debt = v_new_debt,
+      payment_status = v_new_status
+  WHERE id = p_order_id;
 
-  UPDATE public.pelanggan
-  SET total_hutang = GREATEST(0, total_hutang - p_nominal_bayar),
+  UPDATE public.customers
+  SET total_debt = GREATEST(0, total_debt - p_amount_paid),
       updated_at = now()
-  WHERE id = v_pelanggan_id;
+  WHERE id = v_customer_id;
 
-  INSERT INTO public.pembayaran_hutang (pesanan_id, pelanggan_id, nominal_bayar, sisa_hutang_setelah, catatan)
-  VALUES (p_pesanan_id, v_pelanggan_id, p_nominal_bayar, v_sisa_baru, btrim(COALESCE(p_catatan, '')))
-  RETURNING id INTO v_bayar_id;
+  INSERT INTO public.debt_payments (order_id, customer_id, amount_paid, remaining_debt_after, notes, payment_date)
+  VALUES (p_order_id, v_customer_id, p_amount_paid, v_new_debt, btrim(COALESCE(p_notes, '')), v_effective_date)
+  RETURNING id INTO v_payment_id;
 
-  INSERT INTO public.arus_kas (arah, kategori, nominal, keterangan, referensi_id)
-  VALUES ('UANG_MASUK', 'BAYAR_CICILAN', p_nominal_bayar, 'Bayar hutang gas', v_bayar_id);
+  INSERT INTO public.cashflow_entries (direction, category, amount, notes, reference_id, entry_date)
+  VALUES ('CASH_IN', 'DEBT_PAYMENT', p_amount_paid, 'Bayar hutang gas', v_payment_id, v_effective_date);
 
-  RETURN jsonb_build_object('sisa_hutang', v_sisa_baru, 'status_bayar', v_status_baru);
+  RETURN jsonb_build_object('remaining_debt', v_new_debt, 'payment_status', v_new_status);
 END;
 $$;
 
--- D. RPC Koreksi Stok (Penyesuaian Tanpa Mengubah/Menghapus Riwayat Lama)
-CREATE OR REPLACE FUNCTION public.rpc_koreksi_stok(
-  p_jenis TEXT,
-  p_jumlah INT,
-  p_keterangan TEXT
+CREATE OR REPLACE FUNCTION public.rpc_adjust_gas_stock(
+  p_type TEXT,
+  p_quantity INT,
+  p_notes TEXT,
+  p_entry_date TIMESTAMPTZ DEFAULT now()
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -448,50 +472,62 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_stok_lama INT;
-  v_stok_baru INT;
+  v_old_stock INT;
+  v_new_stock INT;
+  v_effective_date TIMESTAMPTZ := COALESCE(p_entry_date, now());
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
     RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
   END IF;
-  IF p_jenis NOT IN ('KOREKSI_TAMBAH', 'KOREKSI_KURANG') THEN
+  IF p_type NOT IN ('ADJUST_ADD', 'ADJUST_SUB') THEN
     RAISE EXCEPTION 'Jenis koreksi tidak valid.';
   END IF;
-  IF p_jumlah <= 0 THEN
+  IF p_quantity <= 0 THEN
     RAISE EXCEPTION 'Jumlah koreksi harus lebih dari 0.';
   END IF;
-  IF char_length(btrim(COALESCE(p_keterangan, ''))) < 3 THEN
+  IF char_length(btrim(COALESCE(p_notes, ''))) < 3 THEN
     RAISE EXCEPTION 'Alasan koreksi wajib diisi.';
   END IF;
 
-  SELECT stok_isi INTO v_stok_lama
-  FROM public.inventori_gas
+  SELECT filled_stock INTO v_old_stock
+  FROM public.gas_inventory
   WHERE id = 1
   FOR UPDATE;
 
-  IF p_jenis = 'KOREKSI_KURANG' AND v_stok_lama < p_jumlah THEN
+  IF p_type = 'ADJUST_SUB' AND v_old_stock < p_quantity THEN
     RAISE EXCEPTION 'Jumlah pengurangan melebihi sisa stok saat ini.';
   END IF;
 
-  v_stok_baru := CASE
-    WHEN p_jenis = 'KOREKSI_TAMBAH' THEN v_stok_lama + p_jumlah
-    ELSE v_stok_lama - p_jumlah
+  v_new_stock := CASE
+    WHEN p_type = 'ADJUST_ADD' THEN v_old_stock + p_quantity
+    ELSE v_old_stock - p_quantity
   END;
 
-  UPDATE public.inventori_gas SET stok_isi = v_stok_baru, updated_at = now() WHERE id = 1;
+  UPDATE public.gas_inventory SET filled_stock = v_new_stock, updated_at = now() WHERE id = 1;
 
-  INSERT INTO public.transaksi_stok (jenis, jumlah, stok_setelah, harga_satuan, keterangan)
-  VALUES (p_jenis, p_jumlah, v_stok_baru, 0, btrim(p_keterangan));
+  INSERT INTO public.stock_transactions (type, quantity, stock_after, unit_price, notes, created_at)
+  VALUES (p_type, p_quantity, v_new_stock, 0, btrim(p_notes), v_effective_date);
 
-  RETURN jsonb_build_object('stok_terbaru', v_stok_baru);
+  RETURN jsonb_build_object('latest_stock', v_new_stock);
 END;
 $$;
 
--- Aktifkan publikasi Realtime untuk sinkronisasi instan antar perangkat
 ALTER PUBLICATION supabase_realtime ADD TABLE
-  public.inventori_gas,
-  public.pelanggan,
-  public.transaksi_stok,
-  public.pesanan,
-  public.pembayaran_hutang,
-  public.arus_kas;
+  public.gas_inventory,
+  public.customers,
+  public.stock_transactions,
+  public.orders,
+  public.debt_payments,
+  public.cashflow_entries;
+
+-- Explicit role privileges so authenticated users never hit "permission denied"
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON public.allowed_emails TO authenticated;
+GRANT SELECT ON public.user_profiles, public.gas_inventory, public.orders, public.debt_payments TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.customers TO authenticated;
+GRANT SELECT, INSERT ON public.stock_transactions, public.cashflow_entries TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_allowed_user() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_record_gas_in(INT, BIGINT, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_record_gas_sale(INT, BIGINT, BIGINT, UUID, TEXT, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_pay_customer_debt(UUID, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_adjust_gas_stock(TEXT, INT, TEXT, TIMESTAMPTZ) TO authenticated;

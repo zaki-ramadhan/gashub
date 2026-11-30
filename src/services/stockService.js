@@ -1,10 +1,12 @@
 import { supabase } from '@lib/supabase'
+import { toFriendlyErrorMessage } from '@utils/errorMessages'
+import { toTransactionIso } from '@utils/formatters'
 import { sanitizeTextFinal } from '@utils/sanitize'
 
 export async function fetchInventory() {
   const { data, error } = await supabase
-    .from('inventori_gas')
-    .select('id, stok_isi, harga_beli_acuan, harga_jual_acuan, updated_at')
+    .from('gas_inventory')
+    .select('id, filled_stock, reference_buy_price, reference_sell_price, updated_at')
     .eq('id', 1)
     .single()
 
@@ -14,8 +16,8 @@ export async function fetchInventory() {
 
 export async function fetchStockHistory({ fromIso, toIso }) {
   let query = supabase
-    .from('transaksi_stok')
-    .select('id, jenis, jumlah, stok_setelah, harga_satuan, keterangan, created_at')
+    .from('stock_transactions')
+    .select('id, type, quantity, stock_after, unit_price, notes, created_at')
     .order('created_at', { ascending: false })
     .limit(100)
 
@@ -29,30 +31,31 @@ export async function fetchStockHistory({ fromIso, toIso }) {
 
 export async function fetchOrders({ fromIso, toIso }) {
   let query = supabase
-    .from('pesanan')
+    .from('orders')
     .select(
-      'id, pelanggan_id, nama_pembeli_umum, jumlah_tabung, harga_modal_satuan, harga_jual_satuan, total_tagihan, total_dibayar, sisa_hutang, keuntungan, status_bayar, catatan, tanggal_transaksi, pelanggan(nama)',
+      'id, customer_id, walk_in_name, quantity, unit_cost, unit_price, total_amount, amount_paid, remaining_debt, profit, payment_status, notes, transaction_date, customers(name)',
     )
-    .order('tanggal_transaksi', { ascending: false })
+    .order('transaction_date', { ascending: false })
     .limit(150)
 
-  if (fromIso) query = query.gte('tanggal_transaksi', fromIso)
-  if (toIso) query = query.lte('tanggal_transaksi', toIso)
+  if (fromIso) query = query.gte('transaction_date', fromIso)
+  if (toIso) query = query.lte('transaction_date', toIso)
 
   const { data, error } = await query
   if (error) throw new Error('Gagal memuat daftar penjualan gas.')
   return data ?? []
 }
 
-export async function recordGasIn({ jumlah, hargaBeliSatuan, hargaJualBaru, keterangan }) {
-  const { data, error } = await supabase.rpc('rpc_catat_gas_masuk', {
-    p_jumlah: jumlah,
-    p_harga_beli_satuan: hargaBeliSatuan,
-    p_harga_jual_baru: hargaJualBaru || null,
-    p_keterangan: sanitizeTextFinal(keterangan) || 'Gas masuk',
+export async function recordGasIn({ jumlah, hargaBeliSatuan, hargaJualBaru, keterangan, tanggal }) {
+  const { data, error } = await supabase.rpc('rpc_record_gas_in', {
+    p_quantity: jumlah,
+    p_unit_buy_price: hargaBeliSatuan,
+    p_new_sell_price: hargaJualBaru || null,
+    p_notes: sanitizeTextFinal(keterangan) || 'Gas masuk',
+    p_entry_date: toTransactionIso(tanggal),
   })
 
-  if (error) throw new Error(error.message || 'Gagal mencatat gas masuk.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal mencatat gas masuk.'))
   return data
 }
 
@@ -63,28 +66,30 @@ export async function recordGasSale({
   pelangganId,
   namaPembeliUmum,
   catatan,
+  tanggal,
 }) {
-  const { data, error } = await supabase.rpc('rpc_catat_penjualan_gas', {
-    p_jumlah: jumlah,
-    p_harga_jual_satuan: hargaJualSatuan,
-    p_nominal_dibayar: nominalDibayar,
-    p_pelanggan_id: pelangganId || null,
-    p_nama_pembeli_umum: sanitizeTextFinal(namaPembeliUmum),
-    p_catatan: sanitizeTextFinal(catatan),
+  const { data, error } = await supabase.rpc('rpc_record_gas_sale', {
+    p_quantity: jumlah,
+    p_unit_sell_price: hargaJualSatuan,
+    p_amount_paid: nominalDibayar,
+    p_customer_id: pelangganId || null,
+    p_walk_in_name: sanitizeTextFinal(namaPembeliUmum),
+    p_notes: sanitizeTextFinal(catatan),
+    p_transaction_date: toTransactionIso(tanggal),
   })
 
-  if (error) throw new Error(error.message || 'Gagal mencatat penjualan gas.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal mencatat penjualan gas.'))
   return data
 }
 
-export async function adjustGasStock({ jenis, jumlah, keterangan }) {
-  const { data, error } = await supabase.rpc('rpc_koreksi_stok', {
-    p_jenis: jenis,
-    p_jumlah: jumlah,
-    p_keterangan: sanitizeTextFinal(keterangan),
+export async function adjustGasStock({ jenis, jumlah, keterangan, tanggal }) {
+  const { data, error } = await supabase.rpc('rpc_adjust_gas_stock', {
+    p_type: jenis,
+    p_quantity: jumlah,
+    p_notes: sanitizeTextFinal(keterangan),
+    p_entry_date: toTransactionIso(tanggal),
   })
 
-  if (error) throw new Error(error.message || 'Gagal menyesuaikan stok gas.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal menyesuaikan stok gas.'))
   return data
 }
-
