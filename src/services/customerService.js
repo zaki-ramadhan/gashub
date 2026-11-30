@@ -11,7 +11,7 @@ export async function fetchCustomers() {
     .order('total_debt', { ascending: false })
     .order('name', { ascending: true })
 
-  if (error) throw new Error('Gagal memuat daftar pelanggan.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memuat daftar pelanggan.'))
   return data ?? []
 }
 
@@ -74,8 +74,12 @@ export async function fetchCustomerDetail(customerId) {
       .limit(50),
   ])
 
-  if (ordersRes.error) throw new Error('Gagal memuat riwayat pesanan pelanggan.')
-  if (paymentsRes.error) throw new Error('Gagal memuat riwayat cicilan pelanggan.')
+  if (ordersRes.error) {
+    throw new Error(toFriendlyErrorMessage(ordersRes.error, 'Gagal memuat riwayat pesanan pelanggan.'))
+  }
+  if (paymentsRes.error) {
+    throw new Error(toFriendlyErrorMessage(paymentsRes.error, 'Gagal memuat riwayat cicilan pelanggan.'))
+  }
 
   return {
     orders: ordersRes.data ?? [],

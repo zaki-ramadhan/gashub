@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { NotFoundPage } from '@components/feedback/NotFoundPage'
-import { PageSkeleton } from '@components/feedback/PageSkeleton'
+import { OfflineBanner } from '@components/feedback/OfflineBanner'
+import { AuthSkeleton, PageSkeleton } from '@components/feedback/PageSkeleton'
 import { ToastProvider } from '@components/feedback/ToastContext'
 import { LoginView } from '@features/auth/LoginView'
 import { useAuthSession } from '@features/auth/useAuthSession'
 import { DashboardView } from '@features/dashboard/DashboardView'
 import { queryClient } from '@lib/queryClient'
+import { hasStoredSessionHint } from '@lib/supabase'
 import { QueryClientProvider } from '@tanstack/react-query'
 
 function AppRouter() {
@@ -25,12 +27,12 @@ function AppRouter() {
     }
   }
 
-  if (loading) {
-    return <PageSkeleton />
-  }
-
   if (pathname !== '/' && pathname !== '/masuk') {
     return <NotFoundPage onBackHome={() => navigate('/')} />
+  }
+
+  if (loading) {
+    return pathname !== '/masuk' && hasStoredSessionHint() ? <PageSkeleton /> : <AuthSkeleton />
   }
 
   if (!session) {
@@ -44,6 +46,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
+        <OfflineBanner />
         <AppRouter />
       </ToastProvider>
     </QueryClientProvider>

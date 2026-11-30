@@ -10,7 +10,7 @@ export async function fetchInventory() {
     .eq('id', 1)
     .single()
 
-  if (error) throw new Error('Gagal memuat sisa stok gas.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memuat sisa stok gas.'))
   return data
 }
 
@@ -25,7 +25,7 @@ export async function fetchStockHistory({ fromIso, toIso }) {
   if (toIso) query = query.lte('created_at', toIso)
 
   const { data, error } = await query
-  if (error) throw new Error('Gagal memuat riwayat keluar masuk gas.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memuat riwayat keluar masuk gas.'))
   return data ?? []
 }
 
@@ -42,7 +42,7 @@ export async function fetchOrders({ fromIso, toIso }) {
   if (toIso) query = query.lte('transaction_date', toIso)
 
   const { data, error } = await query
-  if (error) throw new Error('Gagal memuat daftar penjualan gas.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memuat daftar penjualan gas.'))
   return data ?? []
 }
 

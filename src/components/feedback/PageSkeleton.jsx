@@ -68,6 +68,24 @@ export function DashboardContentSkeleton() {
   )
 }
 
+export function AuthSkeleton() {
+  return (
+    <main
+      className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-8"
+      aria-busy="true"
+      aria-label="Memuat halaman masuk"
+    >
+      <div className="w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-5 animate-pulse">
+        <div className="mb-3 h-11 w-11 rounded-lg bg-zinc-200" />
+        <div className="h-5 w-36 rounded bg-zinc-200" />
+        <div className="mt-3 h-4 w-full rounded bg-zinc-100" />
+        <div className="mt-1.5 h-4 w-4/5 rounded bg-zinc-100" />
+        <div className="mt-5 h-10 w-full rounded-lg bg-zinc-200" />
+      </div>
+    </main>
+  )
+}
+
 export function PageSkeleton() {
   return (
     <div className="min-h-screen bg-zinc-100 animate-pulse" aria-busy="true" aria-label="Memuat halaman">

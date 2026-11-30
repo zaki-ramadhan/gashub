@@ -32,8 +32,16 @@ export function toFriendlyErrorMessage(err, fallback = 'Terjadi gangguan. Silaka
 
   const lower = trimmed.toLowerCase()
 
-  if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('timeout')) {
-    return 'Koneksi internet terputus. Periksa internet Anda lalu coba lagi.'
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network') ||
+    lower.includes('timeout') ||
+    lower.includes('abort') ||
+    lower.includes('offline') ||
+    lower.includes('terputus') ||
+    lower.includes('terlalu lambat')
+  ) {
+    return 'Koneksi internet terputus atau terlalu lambat. Periksa internet Anda lalu coba lagi.'
   }
 
   if (lower.includes('jwt') || lower.includes('session') || lower.includes('expired')) {

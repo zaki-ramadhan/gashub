@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '@lib/network'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -18,6 +19,25 @@ export const supabase = isSupabaseConfigured
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
+      global: {
+        fetch: fetchWithTimeout,
+      },
     })
   : null
+
+export function hasStoredSessionHint() {
+  if (!isSupabaseConfigured || typeof window === 'undefined') return false
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        const raw = window.localStorage.getItem(key)
+        if (raw && raw.includes('access_token')) return true
+      }
+    }
+  } catch {
+    return false
+  }
+  return false
+}
 

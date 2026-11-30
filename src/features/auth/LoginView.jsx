@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useToast } from '@components/feedback/ToastContext'
+import { fetchWithTimeout } from '@lib/network'
 import { isSupabaseConfigured } from '@lib/supabase'
 import { Turnstile } from '@marsidev/react-turnstile'
 import { signInWithGoogleIdToken } from '@services/authService'
@@ -34,7 +35,7 @@ export function LoginView({ authError = '' }) {
     setFormError('')
     setVerifyingTurnstile(true)
     try {
-      const res = await fetch('/api/verify-turnstile', {
+      const res = await fetchWithTimeout('/api/verify-turnstile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
@@ -128,14 +129,12 @@ export function LoginView({ authError = '' }) {
     >
       <div className="absolute inset-0 bg-slate-50/75" aria-hidden="true" />
       <div className="relative z-10 w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-5">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/icons/icon-192.png"
-            alt="Logo GasHub"
-            className="h-8 w-8 shrink-0 object-contain"
-          />
-          <h1 className="text-lg font-medium text-zinc-900">Masuk ke GasHub</h1>
-        </div>
+        <img
+          src="/icons/icon-192.png"
+          alt="Logo GasHub"
+          className="mb-3 h-11 w-11 object-contain"
+        />
+        <h1 className="text-lg font-medium text-zinc-900">Masuk ke GasHub</h1>
         <p className="mt-1 text-base text-zinc-700">
           Tekan tombol di bawah untuk masuk menggunakan akun Google yang sudah terdaftar.
         </p>

@@ -14,7 +14,7 @@ export async function fetchCashflow({ fromIso, toIso }) {
   if (toIso) query = query.lte('entry_date', toIso)
 
   const { data, error } = await query
-  if (error) throw new Error('Gagal memuat catatan arus uang.')
+  if (error) throw new Error(toFriendlyErrorMessage(error, 'Gagal memuat catatan arus uang.'))
   return data ?? []
 }
 
