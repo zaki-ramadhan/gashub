@@ -63,7 +63,7 @@ export function NumericInput({
         {suffix && <span className="ml-1.5 text-base text-zinc-700 select-none">{suffix}</span>}
       </div>
       {error && (
-        <p role="alert" className="text-base text-red-600">
+        <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}

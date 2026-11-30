@@ -1,9 +1,11 @@
 import { CustomDatePicker } from '@components/ui/CustomDatePicker'
 import { CustomSelect } from '@components/ui/CustomSelect'
+import { Sparkline } from '@components/ui/Sparkline'
 import { PERIOD_OPTIONS } from '@constants/gashub'
+import { useSummaryStats } from '@features/summary/useSummaryStats'
 import { formatRibuan, formatRupiah } from '@utils/formatters'
 
-function StatCard({ label, value, tone = 'default' }) {
+function StatCard({ label, value, tone = 'default', series = null }) {
   const valueColor =
     tone === 'positive'
       ? 'text-emerald-700'
@@ -12,9 +14,12 @@ function StatCard({ label, value, tone = 'default' }) {
         : 'text-zinc-900'
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-3">
+    <div className="min-h-[104px] flex flex-col justify-between rounded-lg border border-zinc-200 bg-white p-4">
       <p className="text-base text-zinc-700">{label}</p>
-      <p className={`mt-1 text-lg font-medium ${valueColor}`}>{value}</p>
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <p className={`text-lg font-medium ${valueColor}`}>{value}</p>
+        {series && <Sparkline data={series} tone={tone} />}
+      </div>
     </div>
   )
 }
@@ -24,23 +29,17 @@ export function SummaryCards({
   orders = [],
   cashflow = [],
   customers = [],
+  stockHistory = [],
   periodState,
 }) {
-  const uangMasuk = cashflow
-    .filter((row) => row.arah === 'UANG_MASUK')
-    .reduce((sum, row) => sum + Number(row.nominal || 0), 0)
-
-  const uangKeluar = cashflow
-    .filter((row) => row.arah === 'UANG_KELUAR')
-    .reduce((sum, row) => sum + Number(row.nominal || 0), 0)
-
-  const selisihUang = uangMasuk - uangKeluar
-
-  const totalUntung = orders.reduce((sum, row) => sum + Number(row.keuntungan || 0), 0)
-
-  const totalHutang = customers.reduce((sum, row) => sum + Number(row.total_hutang || 0), 0)
-
-  const stokTersedia = Number(inventory?.stok_isi || 0)
+  const stats = useSummaryStats({
+    inventory,
+    orders,
+    cashflow,
+    customers,
+    stockHistory,
+    periodState,
+  })
 
   return (
     <section className="flex flex-col gap-3">
@@ -67,6 +66,11 @@ export function SummaryCards({
               label="Sampai Tanggal"
               value={periodState.endDate}
               onChange={periodState.setEndDate}
+              error={
+                periodState.endDate < periodState.startDate
+                  ? 'Tanggal akhir tidak boleh sebelum tanggal mulai.'
+                  : ''
+              }
               className="w-full sm:w-44"
             />
           </>
@@ -74,22 +78,35 @@ export function SummaryCards({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <StatCard label="Sisa Stok Gas" value={`${formatRibuan(stokTersedia)} Tabung`} />
-        <StatCard label="Uang Masuk" value={formatRupiah(uangMasuk)} tone="positive" />
-        <StatCard label="Uang Keluar" value={formatRupiah(uangKeluar)} />
+        <StatCard
+          label="Sisa Stok Gas"
+          value={`${formatRibuan(stats.stokTersedia)} Tabung`}
+          series={stats.series?.stock}
+        />
+        <StatCard
+          label="Uang Masuk"
+          value={formatRupiah(stats.uangMasuk)}
+          tone="positive"
+          series={stats.series?.cashIn}
+        />
+        <StatCard label="Uang Keluar" value={formatRupiah(stats.uangKeluar)} />
         <StatCard
           label="Selisih Uang (Masuk - Keluar)"
-          value={formatRupiah(selisihUang)}
-          tone={selisihUang < 0 ? 'negative' : 'positive'}
+          value={formatRupiah(stats.selisihUang)}
+          tone={stats.selisihUang < 0 ? 'negative' : 'positive'}
+          series={stats.series?.net}
         />
-        <StatCard label="Keuntungan Penjualan" value={formatRupiah(totalUntung)} />
+        <StatCard
+          label="Keuntungan Penjualan"
+          value={formatRupiah(stats.totalUntung)}
+          series={stats.series?.profit}
+        />
         <StatCard
           label="Total Hutang Pelanggan"
-          value={formatRupiah(totalHutang)}
-          tone={totalHutang > 0 ? 'negative' : 'default'}
+          value={formatRupiah(stats.totalHutang)}
+          tone={stats.totalHutang > 0 ? 'negative' : 'default'}
         />
       </div>
     </section>
   )
 }
-

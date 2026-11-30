@@ -1,3 +1,4 @@
+import { SectionSkeleton } from '@components/feedback/PageSkeleton'
 import { StateMessage } from '@components/feedback/StateMessage'
 import { Button } from '@components/ui/Button'
 import { formatRupiah, formatTanggalHumanis } from '@utils/formatters'
@@ -11,11 +12,7 @@ export function CashflowTabView({
   onOpenExpense,
 }) {
   if (isLoading) {
-    return (
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
-        <p className="text-base text-zinc-700">Memuat catatan uang masuk dan keluar...</p>
-      </div>
-    )
+    return <SectionSkeleton rows={4} minHeightClass="min-h-[320px]" />
   }
 
   if (isError) {
@@ -31,7 +28,7 @@ export function CashflowTabView({
   }
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 flex flex-col gap-3">
+    <div className="min-h-[320px] rounded-lg border border-zinc-200 bg-white p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-medium text-zinc-900">Catatan Uang Masuk & Keluar</h3>
         <Button variant="secondary" size="sm" onClick={onOpenExpense}>
@@ -57,20 +54,20 @@ export function CashflowTabView({
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {cashflow.map((row) => {
-                const isIn = row.arah === 'UANG_MASUK'
+                const isIn = row.direction === 'CASH_IN'
                 return (
                   <tr key={row.id} className="text-zinc-900">
                     <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">
-                      {formatTanggalHumanis(row.tanggal)}
+                      {formatTanggalHumanis(row.entry_date)}
                     </td>
                     <td className={`py-2.5 pr-3 whitespace-nowrap font-medium ${isIn ? 'text-emerald-700' : 'text-red-700'}`}>
                       {isIn ? 'Uang Masuk' : 'Uang Keluar'}
                     </td>
                     <td className={`py-2.5 pr-3 whitespace-nowrap font-medium ${isIn ? 'text-emerald-700' : 'text-red-700'}`}>
-                      {isIn ? `+${formatRupiah(row.nominal)}` : `-${formatRupiah(row.nominal)}`}
+                      {isIn ? `+${formatRupiah(row.amount)}` : `-${formatRupiah(row.amount)}`}
                     </td>
                     <td className="py-2.5 max-w-[260px] truncate text-zinc-700">
-                      {row.keterangan || '-'}
+                      {row.notes || '-'}
                     </td>
                   </tr>
                 )

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '@components/feedback/ToastContext'
 import { Button } from '@components/ui/Button'
 import { Input } from '@components/ui/Input'
 import { Modal } from '@components/ui/Modal'
@@ -6,9 +7,10 @@ import { QUERY_KEYS } from '@constants/gashub'
 import { queryClient } from '@lib/queryClient'
 import { createCustomer } from '@services/customerService'
 import { sanitizePhone } from '@utils/sanitize'
-import { validateOptionalPhone, validateRequiredText } from '@utils/validators'
+import { validateOptionalPhone, validateOptionalText, validateRequiredText } from '@utils/validators'
 
 export function CustomerFormModal({ isOpen, onClose }) {
+  const toast = useToast()
   const [nama, setNama] = useState('')
   const [noHp, setNoHp] = useState('')
   const [catatan, setCatatan] = useState('')
@@ -32,6 +34,8 @@ export function CustomerFormModal({ isOpen, onClose }) {
     if (namaErr) next.nama = namaErr
     const hpErr = validateOptionalPhone(noHp)
     if (hpErr) next.noHp = hpErr
+    const catErr = validateOptionalText(catatan, 'Catatan', 200)
+    if (catErr) next.catatan = catErr
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -45,6 +49,7 @@ export function CustomerFormModal({ isOpen, onClose }) {
     try {
       await createCustomer({ nama, noHp, catatan })
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN })
+      toast.success('Pelanggan ditambahkan')
       onClose()
     } catch (err) {
       setFormError(err.message || 'Gagal menambah pelanggan.')
@@ -54,8 +59,22 @@ export function CustomerFormModal({ isOpen, onClose }) {
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Tambah Pelanggan">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Tambah Pelanggan"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Batal
+          </Button>
+          <Button type="submit" form="customer-form" loading={submitting}>
+            Simpan Pelanggan
+          </Button>
+        </>
+      }
+    >
+      <form id="customer-form" onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
         {formError && (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-base text-red-700">
             {formError}
@@ -67,7 +86,6 @@ export function CustomerFormModal({ isOpen, onClose }) {
           label="Nama Pelanggan"
           value={nama}
           onChange={setNama}
-          placeholder="Contoh: Warung Bu Ani"
           error={errors.nama}
           maxLength={80}
           required
@@ -78,7 +96,6 @@ export function CustomerFormModal({ isOpen, onClose }) {
           label="Nomor HP (Opsional)"
           value={noHp}
           onChange={(val) => setNoHp(sanitizePhone(val))}
-          placeholder="Contoh: 08123456789"
           error={errors.noHp}
           maxLength={15}
         />
@@ -88,18 +105,9 @@ export function CustomerFormModal({ isOpen, onClose }) {
           label="Catatan / Alamat (Opsional)"
           value={catatan}
           onChange={setCatatan}
-          placeholder="Contoh: Depan pos ronda"
+          error={errors.catatan}
           maxLength={200}
         />
-
-        <div className="mt-1 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
-            Batal
-          </Button>
-          <Button type="submit" loading={submitting}>
-            Simpan Pelanggan
-          </Button>
-        </div>
       </form>
     </Modal>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NotFoundPage } from '@components/feedback/NotFoundPage'
 import { PageSkeleton } from '@components/feedback/PageSkeleton'
+import { ToastProvider } from '@components/feedback/ToastContext'
 import { LoginView } from '@features/auth/LoginView'
 import { useAuthSession } from '@features/auth/useAuthSession'
 import { DashboardView } from '@features/dashboard/DashboardView'
@@ -25,11 +26,7 @@ function AppRouter() {
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <PageSkeleton rows={4} />
-      </div>
-    )
+    return <PageSkeleton />
   }
 
   if (pathname !== '/' && pathname !== '/masuk') {
@@ -46,7 +43,9 @@ function AppRouter() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppRouter />
+      <ToastProvider>
+        <AppRouter />
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

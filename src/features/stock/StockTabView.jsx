@@ -1,3 +1,4 @@
+import { SectionSkeleton } from '@components/feedback/PageSkeleton'
 import { StateMessage } from '@components/feedback/StateMessage'
 import { Button } from '@components/ui/Button'
 import { PAYMENT_STATUS_LABELS, STOCK_TYPE_LABELS } from '@constants/gashub'
@@ -14,8 +15,9 @@ export function StockTabView({
 }) {
   if (isLoading) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
-        <p className="text-base text-zinc-700">Memuat catatan penjualan dan stok gas...</p>
+      <div className="flex flex-col gap-4">
+        <SectionSkeleton rows={4} minHeightClass="min-h-[300px]" />
+        <SectionSkeleton rows={3} minHeightClass="min-h-[300px]" />
       </div>
     )
   }
@@ -34,7 +36,7 @@ export function StockTabView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
+      <div className="min-h-[300px] flex flex-col rounded-lg border border-zinc-200 bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-medium text-zinc-900">Riwayat Penjualan Gas</h3>
         </div>
@@ -59,28 +61,28 @@ export function StockTabView({
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {orders.map((order) => {
-                  const buyerName = order.pelanggan?.nama || order.nama_pembeli_umum || 'Pembeli Umum'
-                  const statusText = PAYMENT_STATUS_LABELS[order.status_bayar] || order.status_bayar
+                  const buyerName = order.customers?.name || order.walk_in_name || 'Pembeli Umum'
+                  const statusText = PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status
                   const statusTone =
-                    order.status_bayar === 'LUNAS' ? 'text-emerald-700' : 'text-red-700'
+                    order.payment_status === 'PAID' ? 'text-emerald-700' : 'text-red-700'
 
                   return (
                     <tr key={order.id} className="text-zinc-900">
                       <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">
-                        {formatTanggalHumanis(order.tanggal_transaksi)}
+                        {formatTanggalHumanis(order.transaction_date)}
                       </td>
                       <td className="py-2.5 pr-3 max-w-[180px] truncate">{buyerName}</td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {formatRibuan(order.jumlah_tabung)} Tabung
+                        {formatRibuan(order.quantity)} Tabung
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {formatRupiah(order.total_tagihan)}
+                        {formatRupiah(order.total_amount)}
                       </td>
                       <td className={`py-2.5 pr-3 whitespace-nowrap font-medium ${statusTone}`}>
                         {statusText}
                       </td>
                       <td className="py-2.5 whitespace-nowrap">
-                        {order.sisa_hutang > 0 ? formatRupiah(order.sisa_hutang) : '-'}
+                        {order.remaining_debt > 0 ? formatRupiah(order.remaining_debt) : '-'}
                       </td>
                     </tr>
                   )
@@ -91,7 +93,7 @@ export function StockTabView({
         )}
       </div>
 
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
+      <div className="min-h-[300px] flex flex-col rounded-lg border border-zinc-200 bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-medium text-zinc-900">Catatan Keluar Masuk Tabung</h3>
           <Button variant="secondary" size="sm" onClick={onOpenAdjust}>
@@ -123,16 +125,16 @@ export function StockTabView({
                       {formatTanggalHumanis(item.created_at)}
                     </td>
                     <td className="py-2.5 pr-3 whitespace-nowrap font-medium">
-                      {STOCK_TYPE_LABELS[item.jenis] || item.jenis}
+                      {STOCK_TYPE_LABELS[item.type] || item.type}
                     </td>
                     <td className="py-2.5 pr-3 whitespace-nowrap">
-                      {formatRibuan(item.jumlah)} Tabung
+                      {formatRibuan(item.quantity)} Tabung
                     </td>
                     <td className="py-2.5 pr-3 whitespace-nowrap">
-                      {formatRibuan(item.stok_setelah)} Tabung
+                      {formatRibuan(item.stock_after)} Tabung
                     </td>
                     <td className="py-2.5 max-w-[240px] truncate text-zinc-700">
-                      {item.keterangan || '-'}
+                      {item.notes || '-'}
                     </td>
                   </tr>
                 ))}

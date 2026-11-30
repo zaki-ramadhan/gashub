@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '@components/feedback/ToastContext'
 import { Button } from '@components/ui/Button'
+import { CustomDatePicker } from '@components/ui/CustomDatePicker'
 import { CustomSelect } from '@components/ui/CustomSelect'
 import { Input } from '@components/ui/Input'
 import { Modal } from '@components/ui/Modal'
@@ -7,11 +9,13 @@ import { NumericInput } from '@components/ui/NumericInput'
 import { QUERY_KEYS } from '@constants/gashub'
 import { queryClient } from '@lib/queryClient'
 import { adjustGasStock } from '@services/stockService'
-import { validatePositiveInt, validateRequiredText } from '@utils/validators'
+import { validatePastOrTodayDate, validatePositiveInt, validateRequiredText } from '@utils/validators'
 
 export function StockAdjustModal({ isOpen, onClose, inventory }) {
-  const [jenis, setJenis] = useState('KOREKSI_KURANG')
+  const toast = useToast()
+  const [jenis, setJenis] = useState('ADJUST_SUB')
   const [jumlah, setJumlah] = useState(0)
+  const [tanggal, setTanggal] = useState(() => new Date())
   const [keterangan, setKeterangan] = useState('')
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
@@ -19,8 +23,9 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
 
   useEffect(() => {
     if (isOpen) {
-      setJenis('KOREKSI_KURANG')
+      setJenis('ADJUST_SUB')
       setJumlah(0)
+      setTanggal(new Date())
       setKeterangan('')
       setErrors({})
       setFormError('')
@@ -31,11 +36,13 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
     const next = {}
     const jmlErr = validatePositiveInt(jumlah, 'Jumlah koreksi', 5000)
     if (jmlErr) next.jumlah = jmlErr
-    if (jenis === 'KOREKSI_KURANG' && jumlah > Number(inventory?.stok_isi || 0)) {
+    if (jenis === 'ADJUST_SUB' && jumlah > Number(inventory?.filled_stock || 0)) {
       next.jumlah = 'Pengurangan melebihi sisa stok saat ini.'
     }
     const ketErr = validateRequiredText(keterangan, 'Alasan penyesuaian', 3, 200)
     if (ketErr) next.keterangan = ketErr
+    const tglErr = validatePastOrTodayDate(tanggal, 'Tanggal penyesuaian')
+    if (tglErr) next.tanggal = tglErr
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -47,11 +54,12 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
 
     setSubmitting(true)
     try {
-      await adjustGasStock({ jenis, jumlah, keterangan })
+      await adjustGasStock({ jenis, jumlah, keterangan, tanggal })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INVENTORI }),
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.STOK_RIWAYAT }),
       ])
+      toast.success('Stok disesuaikan')
       onClose()
     } catch (err) {
       setFormError(err.message || 'Gagal menyimpan penyesuaian stok.')
@@ -61,8 +69,22 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Sesuaikan Stok">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Sesuaikan Stok"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Batal
+          </Button>
+          <Button type="submit" form="stock-adjust-form" loading={submitting}>
+            Simpan Penyesuaian
+          </Button>
+        </>
+      }
+    >
+      <form id="stock-adjust-form" onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
         <p className="text-base text-zinc-700">
           Gunakan menu ini jika jumlah tabung fisik berbeda karena bocor, tukar, atau salah hitung.
         </p>
@@ -79,8 +101,8 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
           value={jenis}
           onChange={setJenis}
           options={[
-            { value: 'KOREKSI_KURANG', label: 'Kurangi Stok' },
-            { value: 'KOREKSI_TAMBAH', label: 'Tambah Stok' },
+            { value: 'ADJUST_SUB', label: 'Kurangi Stok' },
+            { value: 'ADJUST_ADD', label: 'Tambah Stok' },
           ]}
           required
         />
@@ -96,25 +118,23 @@ export function StockAdjustModal({ isOpen, onClose, inventory }) {
           required
         />
 
+        <CustomDatePicker
+          id="adjust-tanggal"
+          label="Tanggal Penyesuaian"
+          value={tanggal}
+          onChange={setTanggal}
+          error={errors.tanggal}
+        />
+
         <Input
           id="adjust-alasan"
           label="Alasan Penyesuaian"
           value={keterangan}
           onChange={setKeterangan}
-          placeholder="Contoh: 1 tabung bocor dikembalikan ke agen"
           error={errors.keterangan}
           maxLength={200}
           required
         />
-
-        <div className="mt-1 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
-            Batal
-          </Button>
-          <Button type="submit" loading={submitting}>
-            Simpan Penyesuaian
-          </Button>
-        </div>
       </form>
     </Modal>
   )

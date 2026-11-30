@@ -33,9 +33,9 @@ export function formatRibuan(value) {
 export function formatRupiah(value) {
   const num = typeof value === 'number' ? Math.trunc(value) : parseAngkaBulat(value)
   if (num < 0) {
-    return `-Rp. ${formatRibuan(Math.abs(num))}`
+    return `-Rp ${formatRibuan(Math.abs(num))}`
   }
-  return `Rp. ${formatRibuan(num)}`
+  return `Rp ${formatRibuan(num)}`
 }
 
 export function formatTanggalHumanis(isoString) {
@@ -73,5 +73,21 @@ export function toIsoStartOfDay(dateObj) {
 export function toIsoEndOfDay(dateObj) {
   const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate(), 23, 59, 59, 999)
   return d.toISOString()
+}
+
+export function toTransactionIso(dateObj) {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
+    return new Date().toISOString()
+  }
+  const now = new Date()
+  const isToday =
+    dateObj.getFullYear() === now.getFullYear() &&
+    dateObj.getMonth() === now.getMonth() &&
+    dateObj.getDate() === now.getDate()
+
+  if (isToday) return now.toISOString()
+
+  const localNoon = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate(), 12, 0, 0, 0)
+  return localNoon.toISOString()
 }
 

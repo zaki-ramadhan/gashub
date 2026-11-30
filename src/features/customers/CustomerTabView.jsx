@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
+import { SectionSkeleton } from '@components/feedback/PageSkeleton'
 import { StateMessage } from '@components/feedback/StateMessage'
 import { Button } from '@components/ui/Button'
 import { SearchInput } from '@components/ui/SearchInput'
 import { CustomerDetailModal } from '@features/customers/CustomerDetailModal'
+import { TopCustomersCard } from '@features/customers/TopCustomersCard'
 import { useDebounce } from '@hooks/useDebounce'
 import { UserPlusIcon } from '@solar-icons/react/linear/user-plus'
 import { formatRupiah } from '@utils/formatters'
 
 export function CustomerTabView({
   customers = [],
+  orders = [],
   isLoading,
   isError,
   errorMessage,
@@ -25,15 +28,16 @@ export function CustomerTabView({
     if (!keyword) return customers
     return customers.filter(
       (c) =>
-        c.nama.toLowerCase().includes(keyword) ||
-        (c.no_hp && c.no_hp.includes(keyword)),
+        c.name.toLowerCase().includes(keyword) ||
+        (c.phone && c.phone.includes(keyword)),
     )
   }, [customers, debouncedValue])
 
   if (isLoading) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
-        <p className="text-base text-zinc-700">Memuat daftar pelanggan dan hutang...</p>
+      <div className="flex flex-col gap-4">
+        <SectionSkeleton rows={3} minHeightClass="min-h-[260px]" />
+        <SectionSkeleton rows={4} minHeightClass="min-h-[320px]" showToolbar />
       </div>
     )
   }
@@ -51,7 +55,10 @@ export function CustomerTabView({
   }
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
+      <TopCustomersCard orders={orders} />
+
+      <div className="min-h-[320px] rounded-lg border border-zinc-200 bg-white p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SearchInput
           value={search}
@@ -89,21 +96,21 @@ export function CustomerTabView({
             <tbody className="divide-y divide-zinc-100">
               {filtered.map((cust) => (
                 <tr key={cust.id} className="text-zinc-900">
-                  <td className="py-2.5 pr-3 max-w-[200px] truncate font-medium">{cust.nama}</td>
-                  <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">{cust.no_hp || '-'}</td>
+                  <td className="py-2.5 pr-3 max-w-[200px] truncate font-medium">{cust.name}</td>
+                  <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-700">{cust.phone || '-'}</td>
                   <td
                     className={`py-2.5 pr-3 whitespace-nowrap font-medium ${
-                      cust.total_hutang > 0 ? 'text-red-700' : 'text-emerald-700'
+                      cust.total_debt > 0 ? 'text-red-700' : 'text-emerald-700'
                     }`}
                   >
-                    {cust.total_hutang > 0 ? formatRupiah(cust.total_hutang) : 'Lunas'}
+                    {cust.total_debt > 0 ? formatRupiah(cust.total_debt) : 'Lunas'}
                   </td>
                   <td className="py-2.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-2">
                       <Button variant="secondary" size="sm" onClick={() => setSelectedCustomer(cust)}>
                         Riwayat
                       </Button>
-                      {cust.total_hutang > 0 && (
+                      {cust.total_debt > 0 && (
                         <Button size="sm" onClick={onPayDebt}>
                           Bayar
                         </Button>
@@ -121,6 +128,7 @@ export function CustomerTabView({
         customer={selectedCustomer}
         onClose={() => setSelectedCustomer(null)}
       />
+      </div>
     </div>
   )
 }

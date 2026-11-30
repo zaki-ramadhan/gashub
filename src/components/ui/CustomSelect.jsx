@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { useClickOutside } from '@hooks/useClickOutside'
+import { useListboxNavigation } from '@hooks/useListboxNavigation'
 import { AltArrowDownIcon } from '@solar-icons/react/linear/alt-arrow-down'
 
 export function CustomSelect({
@@ -16,18 +18,36 @@ export function CustomSelect({
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
 
-  const selected = options.find((opt) => opt.value === value)
+  const selectedIndex = options.findIndex((opt) => opt.value === value)
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined
 
-  useEffect(() => {
-    if (!open) return undefined
-    const handleOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+  const close = useCallback(() => setOpen(false), [])
+  useClickOutside(containerRef, open, close)
+
+  const { activeIndex, setActiveIndex, itemRefs, handleKeyDown } = useListboxNavigation({
+    itemCount: options.length,
+    isOpen: open,
+    onOpen: () => {
+      setOpen(true)
+      return selectedIndex >= 0 ? selectedIndex : options.length > 0 ? 0 : -1
+    },
+    onClose: close,
+    onSelect: (idx) => {
+      if (options[idx]) {
+        onChange(options[idx].value)
         setOpen(false)
       }
+    },
+  })
+
+  const toggleOpen = () => {
+    if (open) {
+      setOpen(false)
+    } else {
+      setActiveIndex(selectedIndex >= 0 ? selectedIndex : options.length > 0 ? 0 : -1)
+      setOpen(true)
     }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [open])
+  }
 
   return (
     <div ref={containerRef} className={`relative flex flex-col gap-1 ${className}`}>
@@ -43,7 +63,8 @@ export function CustomSelect({
         disabled={disabled}
         aria-expanded={open}
         aria-invalid={Boolean(error)}
-        onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={(e) => !disabled && handleKeyDown(e, { allowSpace: true })}
+        onClick={toggleOpen}
         className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-left text-base transition-colors cursor-pointer disabled:bg-zinc-100 disabled:cursor-not-allowed ${
           error
             ? 'border-red-500 focus:ring-2 focus:ring-red-200'
@@ -62,25 +83,30 @@ export function CustomSelect({
       {open && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-zinc-200 bg-white py-1"
+          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto rounded-lg border border-zinc-300 bg-white py-1 shadow-md"
         >
           {options.length === 0 ? (
             <p className="px-3 py-2 text-base text-zinc-600">Belum ada pilihan.</p>
           ) : (
-            options.map((opt) => {
+            options.map((opt, idx) => {
               const isSelected = opt.value === value
+              const isHighlighted = idx === activeIndex
               return (
                 <button
                   key={opt.value}
+                  ref={(el) => {
+                    itemRefs.current[idx] = el
+                  }}
                   type="button"
                   role="option"
                   aria-selected={isSelected}
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     onChange(opt.value)
                     setOpen(false)
                   }}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-base cursor-pointer ${
-                    isSelected
+                    isHighlighted || isSelected
                       ? 'bg-zinc-100 font-medium text-zinc-900'
                       : 'text-zinc-800 hover:bg-zinc-50'
                   }`}
@@ -95,11 +121,10 @@ export function CustomSelect({
       )}
 
       {error && (
-        <p role="alert" className="text-base text-red-600">
+        <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
     </div>
   )
 }
-

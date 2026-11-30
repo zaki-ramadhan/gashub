@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { DAY_NAMES_SHORT_ID, MONTH_NAMES_ID } from '@constants/gashub'
+import { useClickOutside } from '@hooks/useClickOutside'
 import { AltArrowLeftIcon } from '@solar-icons/react/linear/alt-arrow-left'
 import { AltArrowRightIcon } from '@solar-icons/react/linear/alt-arrow-right'
 import { CalendarIcon } from '@solar-icons/react/linear/calendar'
@@ -27,17 +28,8 @@ export function CustomDatePicker({
   const [viewYear, setViewYear] = useState(initialDate.getFullYear())
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth())
   const containerRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return undefined
-    const handleOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [open])
+  const close = useCallback(() => setOpen(false), [])
+  useClickOutside(containerRef, open, close)
 
   const cells = getCalendarDays(viewYear, viewMonth)
 
@@ -79,7 +71,7 @@ export function CustomDatePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 w-72 rounded-lg border border-zinc-200 bg-white p-3">
+        <div className="absolute left-0 top-full z-40 mt-1 w-72 rounded-lg border border-zinc-300 bg-white p-3 shadow-md">
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
@@ -139,7 +131,7 @@ export function CustomDatePicker({
       )}
 
       {error && (
-        <p role="alert" className="text-base text-red-600">
+        <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}

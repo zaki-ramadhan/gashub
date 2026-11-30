@@ -1,4 +1,5 @@
 import { StateMessage } from '@components/feedback/StateMessage'
+import { Button } from '@components/ui/Button'
 import { Modal } from '@components/ui/Modal'
 import { PAYMENT_STATUS_LABELS, QUERY_KEYS } from '@constants/gashub'
 import { fetchCustomerDetail } from '@services/customerService'
@@ -15,18 +16,27 @@ export function CustomerDetailModal({ customer, onClose }) {
   })
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={customer ? `Riwayat: ${customer.nama}` : 'Riwayat Pelanggan'}>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={customer ? `Riwayat: ${customer.name}` : 'Riwayat Pelanggan'}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Tutup
+        </Button>
+      }
+    >
       {!customer ? null : (
         <div className="flex flex-col gap-3">
           <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 flex flex-col gap-1">
             <div className="flex items-center justify-between">
               <span className="text-base text-zinc-700">Total Hutang Aktif</span>
-              <span className={`text-base font-medium ${customer.total_hutang > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                {formatRupiah(customer.total_hutang)}
+              <span className={`text-base font-medium ${customer.total_debt > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                {formatRupiah(customer.total_debt)}
               </span>
             </div>
-            {customer.no_hp && <p className="text-base text-zinc-700">HP: {customer.no_hp}</p>}
-            {customer.catatan && <p className="text-base text-zinc-700">Catatan: {customer.catatan}</p>}
+            {customer.phone && <p className="text-base text-zinc-700">HP: {customer.phone}</p>}
+            {customer.notes && <p className="text-base text-zinc-700">Catatan: {customer.notes}</p>}
           </div>
 
           {isLoading ? (
@@ -51,16 +61,16 @@ export function CustomerDetailModal({ customer, onClose }) {
                       <div key={order.id} className="rounded-lg border border-zinc-200 p-2.5 flex items-center justify-between gap-2">
                         <div>
                           <p className="text-base font-medium text-zinc-900">
-                            {formatRibuan(order.jumlah_tabung)} Tabung ({formatRupiah(order.total_tagihan)})
+                            {formatRibuan(order.quantity)} Tabung ({formatRupiah(order.total_amount)})
                           </p>
-                          <p className="text-base text-zinc-700">{formatTanggalHumanis(order.tanggal_transaksi)}</p>
+                          <p className="text-base text-zinc-700">{formatTanggalHumanis(order.transaction_date)}</p>
                         </div>
                         <div className="text-right">
-                          <p className={`text-base font-medium ${order.sisa_hutang > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                            {PAYMENT_STATUS_LABELS[order.status_bayar] || order.status_bayar}
+                          <p className={`text-base font-medium ${order.remaining_debt > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                            {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
                           </p>
-                          {order.sisa_hutang > 0 && (
-                            <p className="text-base text-red-700">Sisa {formatRupiah(order.sisa_hutang)}</p>
+                          {order.remaining_debt > 0 && (
+                            <p className="text-base text-red-700">Sisa {formatRupiah(order.remaining_debt)}</p>
                           )}
                         </div>
                       </div>
@@ -78,10 +88,10 @@ export function CustomerDetailModal({ customer, onClose }) {
                     {data.payments.map((pay) => (
                       <div key={pay.id} className="rounded-lg border border-zinc-200 p-2.5 flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-base font-medium text-emerald-700">+{formatRupiah(pay.nominal_bayar)}</p>
-                          <p className="text-base text-zinc-700">{formatTanggalHumanis(pay.tanggal_bayar)}</p>
+                          <p className="text-base font-medium text-emerald-700">+{formatRupiah(pay.amount_paid)}</p>
+                          <p className="text-base text-zinc-700">{formatTanggalHumanis(pay.payment_date)}</p>
                         </div>
-                        <p className="text-base text-zinc-700">Sisa {formatRupiah(pay.sisa_hutang_setelah)}</p>
+                        <p className="text-base text-zinc-700">Sisa {formatRupiah(pay.remaining_debt_after)}</p>
                       </div>
                     ))}
                   </div>

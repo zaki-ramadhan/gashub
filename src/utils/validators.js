@@ -42,6 +42,27 @@ export function validateOptionalPhone(value) {
   return ''
 }
 
+export function validateOptionalText(value, label, maxLen = 200) {
+  const clean = sanitizeTextFinal(value)
+  if (!clean) return ''
+  if (clean.length > maxLen) {
+    return `${label} maksimal ${maxLen} huruf.`
+  }
+  return ''
+}
+
+export function validatePastOrTodayDate(dateObj, label = 'Tanggal') {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
+    return `${label} tidak valid.`
+  }
+  const now = new Date()
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
+  if (dateObj > endOfToday) {
+    return `${label} tidak boleh melebihi hari ini.`
+  }
+  return ''
+}
+
 export function validateEmail(value) {
   const clean = String(value ?? '').trim()
   if (!clean) return 'Email wajib diisi.'
