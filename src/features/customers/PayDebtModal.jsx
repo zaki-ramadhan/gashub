@@ -5,15 +5,20 @@ import { Input } from '@components/ui/Input'
 import { Modal } from '@components/ui/Modal'
 import { NumericInput } from '@components/ui/NumericInput'
 import { usePayDebtForm } from '@features/customers/usePayDebtForm'
-import { formatRupiah, formatTanggalHumanis } from '@utils/formatters'
+import { formatRupiah } from '@utils/formatters'
 
-export function PayDebtModal({ isOpen, onClose, unpaidOrders = [] }) {
-  const form = usePayDebtForm({ isOpen, onClose, unpaidOrders })
+export function PayDebtModal({
+  isOpen,
+  onClose,
+  customersWithDebt = [],
+  initialCustomerId = '',
+}) {
+  const form = usePayDebtForm({ isOpen, onClose, customersWithDebt, initialCustomerId })
 
-  const orderOptions = unpaidOrders.map((o) => ({
-    value: o.id,
-    label: `${o.customers?.name || 'Pelanggan'} (${formatTanggalHumanis(o.transaction_date)})`,
-    hint: formatRupiah(o.remaining_debt),
+  const customerOptions = customersWithDebt.map((c) => ({
+    value: c.id,
+    label: c.name,
+    hint: formatRupiah(c.total_debt),
   }))
 
   return (
@@ -30,7 +35,7 @@ export function PayDebtModal({ isOpen, onClose, unpaidOrders = [] }) {
             type="submit"
             form="pay-debt-form"
             loading={form.submitting}
-            disabled={unpaidOrders.length === 0}
+            disabled={customersWithDebt.length === 0}
           >
             Simpan Pembayaran
           </Button>
@@ -45,21 +50,21 @@ export function PayDebtModal({ isOpen, onClose, unpaidOrders = [] }) {
         )}
 
         <CustomSelect
-          id="debt-order"
-          label="Pilih Hutang Pelanggan"
-          value={form.pesananId}
-          onChange={form.handleSelectOrder}
-          options={orderOptions}
+          id="debt-customer"
+          label="Pilih Pelanggan"
+          value={form.customerId}
+          onChange={form.handleSelectCustomer}
+          options={customerOptions}
           placeholder="Belum ada hutang aktif"
-          error={form.errors.pesananId}
+          error={form.errors.customerId}
           required
         />
 
-        {form.selectedOrder && (
+        {form.selectedCustomer && (
           <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 flex items-center justify-between">
-            <span className="text-base text-zinc-700">Sisa Hutang Saat Ini</span>
+            <span className="text-base text-zinc-700">Total Hutang Saat Ini</span>
             <span className="text-base font-medium text-red-700">
-              {formatRupiah(form.selectedOrder.remaining_debt)}
+              {formatRupiah(form.selectedCustomer.total_debt)}
             </span>
           </div>
         )}

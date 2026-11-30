@@ -137,7 +137,7 @@ export function CustomerTabView({
                           Ubah
                         </Button>
                         {cust.total_debt > 0 ? (
-                          <Button size="sm" onClick={onPayDebt}>
+                          <Button size="sm" onClick={() => onPayDebt(cust.id)}>
                             Bayar
                           </Button>
                         ) : (

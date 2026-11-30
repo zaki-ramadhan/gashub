@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Button } from '@components/ui/Button'
 import { CreatableSelect } from '@components/ui/CreatableSelect'
 import { CustomDatePicker } from '@components/ui/CustomDatePicker'
@@ -10,6 +11,11 @@ import { formatRupiah } from '@utils/formatters'
 
 export function GasSaleModal({ isOpen, onClose, inventory, customers = [] }) {
   const form = useGasSaleForm({ isOpen, onClose, inventory })
+  const [showExtra, setShowExtra] = useState(false)
+
+  useEffect(() => {
+    if (isOpen) setShowExtra(false)
+  }, [isOpen])
 
   const customerOptions = customers.map((c) => ({
     value: c.id,
@@ -111,22 +117,34 @@ export function GasSaleModal({ isOpen, onClose, inventory, customers = [] }) {
           />
         )}
 
-        <CustomDatePicker
-          id="sale-tanggal"
-          label="Tanggal Penjualan"
-          value={form.tanggal}
-          onChange={form.setTanggal}
-          error={form.errors.tanggal}
-        />
+        {!showExtra ? (
+          <button
+            type="button"
+            onClick={() => setShowExtra(true)}
+            className="self-start text-base text-zinc-700 underline hover:text-zinc-900 cursor-pointer"
+          >
+            Atur tanggal atau tambah catatan
+          </button>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <CustomDatePicker
+              id="sale-tanggal"
+              label="Tanggal Penjualan"
+              value={form.tanggal}
+              onChange={form.setTanggal}
+              error={form.errors.tanggal}
+            />
 
-        <Input
-          id="sale-catatan"
-          label="Catatan (Opsional)"
-          value={form.catatan}
-          onChange={form.setCatatan}
-          error={form.errors.catatan}
-          maxLength={200}
-        />
+            <Input
+              id="sale-catatan"
+              label="Catatan (Opsional)"
+              value={form.catatan}
+              onChange={form.setCatatan}
+              error={form.errors.catatan}
+              maxLength={200}
+            />
+          </div>
+        )}
 
         <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between">

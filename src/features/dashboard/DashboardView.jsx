@@ -29,6 +29,7 @@ export function DashboardView() {
   const periodState = usePeriodRange()
   const [activeTab, setActiveTab] = useState('stock')
   const [activeModal, setActiveModal] = useState(null)
+  const [debtCustomerId, setDebtCustomerId] = useState('')
 
   const {
     inventoryQuery,
@@ -36,10 +37,15 @@ export function DashboardView() {
     stockHistoryQuery,
     customersQuery,
     cashflowQuery,
-    unpaidOrders,
+    customersWithDebt,
     isInitialLoading,
     refetchAll,
   } = useDashboardData({ fromIso: periodState.fromIso, toIso: periodState.toIso })
+
+  const openDebtModal = (customerId = '') => {
+    setDebtCustomerId(typeof customerId === 'string' ? customerId : '')
+    setActiveModal('debt')
+  }
 
   return (
     <div className="min-h-screen bg-zinc-100">
@@ -55,7 +61,7 @@ export function DashboardView() {
             <BoxIcon size={18} />
             Gas Masuk
           </Button>
-          <Button variant="secondary" onClick={() => setActiveModal('debt')}>
+          <Button variant="secondary" onClick={() => openDebtModal('')}>
             <WalletMoneyIcon size={18} />
             Bayar Hutang
           </Button>
@@ -123,7 +129,7 @@ export function DashboardView() {
                 errorMessage={customersQuery.error?.message}
                 onRetry={() => customersQuery.refetch()}
                 onAddCustomer={() => setActiveModal('customer')}
-                onPayDebt={() => setActiveModal('debt')}
+                onPayDebt={(custId) => openDebtModal(custId)}
               />
             )}
 
@@ -160,8 +166,12 @@ export function DashboardView() {
       <CustomerFormModal isOpen={activeModal === 'customer'} onClose={() => setActiveModal(null)} />
       <PayDebtModal
         isOpen={activeModal === 'debt'}
-        onClose={() => setActiveModal(null)}
-        unpaidOrders={unpaidOrders}
+        onClose={() => {
+          setActiveModal(null)
+          setDebtCustomerId('')
+        }}
+        customersWithDebt={customersWithDebt}
+        initialCustomerId={debtCustomerId}
       />
       <ExpenseModal isOpen={activeModal === 'expense'} onClose={() => setActiveModal(null)} />
     </div>

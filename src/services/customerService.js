@@ -83,9 +83,9 @@ export async function fetchCustomerDetail(customerId) {
   }
 }
 
-export async function payCustomerDebt({ pesananId, nominalBayar, catatan, tanggal }) {
-  const { data, error } = await supabase.rpc('rpc_pay_customer_debt', {
-    p_order_id: pesananId,
+export async function payCustomerDebt({ customerId, nominalBayar, catatan, tanggal }) {
+  const { data, error } = await supabase.rpc('rpc_pay_customer_debt_by_customer', {
+    p_customer_id: customerId,
     p_amount_paid: nominalBayar,
     p_notes: sanitizeTextFinal(catatan),
     p_payment_date: toTransactionIso(tanggal),

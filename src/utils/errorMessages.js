@@ -7,6 +7,7 @@ const KNOWN_SAFE_PREFIXES = [
   'Harga ',
   'Data pesanan tidak ditemukan',
   'Data pelanggan tidak ditemukan',
+  'Pelanggan ini tidak memiliki hutang',
   'Penjualan ini sudah dibatalkan',
   'Pelanggan masih memiliki hutang',
   'Pesanan ini sudah lunas',

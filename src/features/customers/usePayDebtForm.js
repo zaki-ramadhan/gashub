@@ -5,9 +5,14 @@ import { queryClient } from '@lib/queryClient'
 import { payCustomerDebt } from '@services/customerService'
 import { validateOptionalText, validatePastOrTodayDate, validatePositiveInt } from '@utils/validators'
 
-export function usePayDebtForm({ isOpen, onClose, unpaidOrders = [] }) {
+export function usePayDebtForm({
+  isOpen,
+  onClose,
+  customersWithDebt = [],
+  initialCustomerId = '',
+}) {
   const toast = useToast()
-  const [pesananId, setPesananId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [nominal, setNominal] = useState(0)
   const [tanggal, setTanggal] = useState(() => new Date())
   const [catatan, setCatatan] = useState('')
@@ -15,32 +20,34 @@ export function usePayDebtForm({ isOpen, onClose, unpaidOrders = [] }) {
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const selectedOrder = unpaidOrders.find((o) => o.id === pesananId)
+  const selectedCustomer = customersWithDebt.find((c) => c.id === customerId)
 
   useEffect(() => {
     if (isOpen) {
-      setPesananId(unpaidOrders[0]?.id || '')
-      setNominal(Number(unpaidOrders[0]?.remaining_debt || 0))
+      const target =
+        customersWithDebt.find((c) => c.id === initialCustomerId) || customersWithDebt[0]
+      setCustomerId(target?.id || '')
+      setNominal(Number(target?.total_debt || 0))
       setTanggal(new Date())
       setCatatan('')
       setErrors({})
       setFormError('')
     }
-  }, [isOpen, unpaidOrders])
+  }, [isOpen, customersWithDebt, initialCustomerId])
 
-  const handleSelectOrder = (nextId) => {
-    setPesananId(nextId)
-    const found = unpaidOrders.find((o) => o.id === nextId)
-    setNominal(Number(found?.remaining_debt || 0))
+  const handleSelectCustomer = (nextId) => {
+    setCustomerId(nextId)
+    const found = customersWithDebt.find((c) => c.id === nextId)
+    setNominal(Number(found?.total_debt || 0))
   }
 
   const validate = () => {
     const next = {}
-    if (!pesananId) next.pesananId = 'Pilih transaksi hutang terlebih dahulu.'
+    if (!customerId) next.customerId = 'Pilih nama pelanggan terlebih dahulu.'
     const nomErr = validatePositiveInt(nominal, 'Nominal bayar')
     if (nomErr) next.nominal = nomErr
-    if (selectedOrder && nominal > selectedOrder.remaining_debt) {
-      next.nominal = 'Nominal bayar melebihi sisa hutang.'
+    if (selectedCustomer && nominal > selectedCustomer.total_debt) {
+      next.nominal = 'Nominal bayar melebihi total hutang pelanggan.'
     }
     const catErr = validateOptionalText(catatan, 'Catatan', 200)
     if (catErr) next.catatan = catErr
@@ -57,7 +64,7 @@ export function usePayDebtForm({ isOpen, onClose, unpaidOrders = [] }) {
 
     setSubmitting(true)
     try {
-      await payCustomerDebt({ pesananId, nominalBayar: nominal, catatan, tanggal })
+      await payCustomerDebt({ customerId, nominalBayar: nominal, catatan, tanggal })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PELANGGAN }),
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PESANAN }),
@@ -73,12 +80,18 @@ export function usePayDebtForm({ isOpen, onClose, unpaidOrders = [] }) {
   }
 
   return {
-    pesananId, handleSelectOrder,
-    nominal, setNominal,
-    tanggal, setTanggal,
-    catatan, setCatatan,
-    selectedOrder, errors, formError, submitting,
+    customerId,
+    handleSelectCustomer,
+    nominal,
+    setNominal,
+    tanggal,
+    setTanggal,
+    catatan,
+    setCatatan,
+    selectedCustomer,
+    errors,
+    formError,
+    submitting,
     handleSubmit,
   }
 }
-

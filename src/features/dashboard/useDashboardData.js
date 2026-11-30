@@ -34,9 +34,9 @@ export function useDashboardData({ fromIso, toIso }) {
     queryFn: () => fetchCashflow({ fromIso, toIso }),
   })
 
-  const unpaidOrders = useMemo(
-    () => (ordersQuery.data ?? []).filter((o) => Number(o.remaining_debt) > 0),
-    [ordersQuery.data],
+  const customersWithDebt = useMemo(
+    () => (customersQuery.data ?? []).filter((c) => Number(c.total_debt) > 0),
+    [customersQuery.data],
   )
 
   const refetchAll = () => {
@@ -53,7 +53,7 @@ export function useDashboardData({ fromIso, toIso }) {
     stockHistoryQuery,
     customersQuery,
     cashflowQuery,
-    unpaidOrders,
+    customersWithDebt,
     isInitialLoading: inventoryQuery.isLoading && customersQuery.isLoading,
     refetchAll,
   }

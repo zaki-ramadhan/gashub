@@ -463,6 +463,89 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.rpc_pay_customer_debt_by_customer(
+  p_customer_id UUID,
+  p_amount_paid BIGINT,
+  p_notes TEXT DEFAULT '',
+  p_payment_date TIMESTAMPTZ DEFAULT now()
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_total_debt BIGINT;
+  v_left_to_apply BIGINT;
+  v_order RECORD;
+  v_apply BIGINT;
+  v_new_order_debt BIGINT;
+  v_new_status TEXT;
+  v_effective_date TIMESTAMPTZ := COALESCE(p_payment_date, now());
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_allowed_user() THEN
+    RAISE EXCEPTION 'Akun Google ini tidak terdaftar sebagai pengelola GasHub.';
+  END IF;
+  IF p_amount_paid <= 0 THEN
+    RAISE EXCEPTION 'Nominal pembayaran harus lebih dari 0.';
+  END IF;
+
+  SELECT total_debt INTO v_total_debt
+  FROM public.customers
+  WHERE id = p_customer_id AND is_active = true
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Data pelanggan tidak ditemukan.';
+  END IF;
+  IF v_total_debt = 0 THEN
+    RAISE EXCEPTION 'Pelanggan ini tidak memiliki hutang aktif.';
+  END IF;
+  IF p_amount_paid > v_total_debt THEN
+    RAISE EXCEPTION 'Nominal bayar melebihi total hutang pelanggan.';
+  END IF;
+
+  v_left_to_apply := p_amount_paid;
+
+  FOR v_order IN
+    SELECT id, remaining_debt, amount_paid
+    FROM public.orders
+    WHERE customer_id = p_customer_id
+      AND remaining_debt > 0
+      AND payment_status IN ('PARTIAL', 'UNPAID')
+    ORDER BY transaction_date ASC, created_at ASC
+    FOR UPDATE
+  LOOP
+    EXIT WHEN v_left_to_apply <= 0;
+
+    v_apply := LEAST(v_left_to_apply, v_order.remaining_debt);
+    v_new_order_debt := v_order.remaining_debt - v_apply;
+    v_new_status := CASE WHEN v_new_order_debt = 0 THEN 'PAID' ELSE 'PARTIAL' END;
+
+    UPDATE public.orders
+    SET amount_paid = v_order.amount_paid + v_apply,
+        remaining_debt = v_new_order_debt,
+        payment_status = v_new_status
+    WHERE id = v_order.id;
+
+    INSERT INTO public.debt_payments (order_id, customer_id, amount_paid, remaining_debt_after, notes, payment_date)
+    VALUES (v_order.id, p_customer_id, v_apply, v_new_order_debt, btrim(COALESCE(p_notes, '')), v_effective_date);
+
+    v_left_to_apply := v_left_to_apply - v_apply;
+  END LOOP;
+
+  UPDATE public.customers
+  SET total_debt = GREATEST(0, total_debt - p_amount_paid),
+      updated_at = now()
+  WHERE id = p_customer_id;
+
+  INSERT INTO public.cashflow_entries (direction, category, amount, notes, reference_id, entry_date)
+  VALUES ('CASH_IN', 'DEBT_PAYMENT', p_amount_paid, 'Bayar hutang gas', p_customer_id, v_effective_date);
+
+  RETURN jsonb_build_object('remaining_debt', GREATEST(0, v_total_debt - p_amount_paid));
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.rpc_adjust_gas_stock(
   p_type TEXT,
   p_quantity INT,
@@ -646,6 +729,7 @@ GRANT EXECUTE ON FUNCTION public.is_allowed_user() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_record_gas_in(INT, BIGINT, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_record_gas_sale(INT, BIGINT, BIGINT, UUID, TEXT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_pay_customer_debt(UUID, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_pay_customer_debt_by_customer(UUID, BIGINT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_adjust_gas_stock(TEXT, INT, TEXT, TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_void_order(UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_customer(UUID) TO authenticated;
