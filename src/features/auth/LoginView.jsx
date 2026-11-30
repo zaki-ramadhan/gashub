@@ -19,14 +19,46 @@ async function generateNoncePair() {
 }
 
 export function LoginView({ authError = '' }) {
-  const [captchaToken, setCaptchaToken] = useState('')
+  const [turnstileVerified, setTurnstileVerified] = useState(!TURNSTILE_KEY)
+  const [verifyingTurnstile, setVerifyingTurnstile] = useState(false)
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const buttonContainerRef = useRef(null)
 
   const displayError = formError || authError
-  const isTurnstileReady = !TURNSTILE_KEY || Boolean(captchaToken)
-  const canRenderGoogle = isSupabaseConfigured && Boolean(GOOGLE_CLIENT_ID) && isTurnstileReady
+  const canRenderGoogle = isSupabaseConfigured && Boolean(GOOGLE_CLIENT_ID) && turnstileVerified
+
+  const handleTurnstileSuccess = async (token) => {
+    setFormError('')
+    setVerifyingTurnstile(true)
+    try {
+      const res = await fetch('/api/verify-turnstile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      })
+
+      // Local Vite dev server does not run Cloudflare Pages Functions
+      if (res.status === 404 && window.location.hostname === 'localhost') {
+        setTurnstileVerified(true)
+        return
+      }
+
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok || !payload?.success) {
+        setTurnstileVerified(false)
+        setFormError(payload?.message || 'Verifikasi keamanan gagal. Muat ulang halaman.')
+        return
+      }
+
+      setTurnstileVerified(true)
+    } catch {
+      setTurnstileVerified(false)
+      setFormError('Gagal memeriksa verifikasi keamanan. Periksa koneksi internet Anda.')
+    } finally {
+      setVerifyingTurnstile(false)
+    }
+  }
 
   useEffect(() => {
     if (!canRenderGoogle) return undefined
@@ -114,14 +146,19 @@ export function LoginView({ authError = '' }) {
           {TURNSTILE_KEY && (
             <Turnstile
               siteKey={TURNSTILE_KEY}
-              onSuccess={setCaptchaToken}
+              onSuccess={handleTurnstileSuccess}
+              onExpire={() => setTurnstileVerified(false)}
               className="w-full"
               options={{ theme: 'light', size: 'flexible' }}
             />
           )}
 
-          {!isTurnstileReady && (
-            <p className="text-base text-zinc-700">Menunggu verifikasi keamanan selesai...</p>
+          {!turnstileVerified && (
+            <p className="text-base text-zinc-700">
+              {verifyingTurnstile
+                ? 'Memvalidasi keamanan...'
+                : 'Menunggu verifikasi keamanan selesai...'}
+            </p>
           )}
 
           {submitting && (
