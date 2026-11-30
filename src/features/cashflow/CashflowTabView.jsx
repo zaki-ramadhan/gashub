@@ -67,9 +67,9 @@ export function CashflowTabView({
           subtitle="Uang dari penjualan, cicilan, belanja stok, dan pengeluaran lain akan tampil di sini."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="max-h-[420px] overflow-auto">
           <table className="w-full text-left text-base">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-white">
               <tr className="border-b border-zinc-200 text-zinc-700">
                 <th className="py-2 pr-3 font-medium">Waktu</th>
                 <th className="py-2 pr-3 font-medium">Jenis</th>
