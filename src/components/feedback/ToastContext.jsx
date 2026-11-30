@@ -60,6 +60,7 @@ export function ToastProvider({ children }) {
     () => ({
       success: (msg, duration) => pushToast(msg, 'success', duration),
       error: (msg, duration) => pushToast(msg, 'error', duration),
+      warn: (msg, duration) => pushToast(msg, 'warn', duration),
       info: (msg, duration) => pushToast(msg, 'info', duration),
       dismiss,
     }),

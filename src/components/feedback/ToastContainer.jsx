@@ -4,7 +4,8 @@ import { CloseIcon } from '@solar-icons/react/linear/close'
 const TONE_CLASSES = {
   success: 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white',
   error: 'bg-gradient-to-r from-red-600 to-red-700 text-white',
-  info: 'bg-gradient-to-r from-zinc-800 to-zinc-900 text-white',
+  warn: 'bg-gradient-to-r from-amber-500 to-amber-600 text-white',
+  info: 'bg-gradient-to-r from-sky-600 to-sky-700 text-white',
 }
 
 function ToastItem({ item, onDismiss }) {
